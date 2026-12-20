@@ -149,7 +149,8 @@ function Schematic({ reading, open }: MachineState) {
     </svg>
   );
 }
-function Viewer({
+export function Viewer({
+  simple = false,
   p,
   stale,
   dev,
@@ -158,6 +159,7 @@ function Viewer({
   p?: Point;
   dev: Device;
   history: boolean;
+  simple?: boolean;
   stale?: boolean;
 }) {
   const host = useRef<HTMLDivElement>(null),
@@ -218,32 +220,42 @@ function Viewer({
     setDoor(null);
   }, [history, p?.door]);
   return (
-    <section className={"panel viewer" + (full ? " enlarged" : "")}>
-      <div className="vtop">
-        <h2>
-          <Box />
-          {dev.name}
-        </h2>
-        <div className="modeSwitch">
+    <section
+      className={
+        "panel viewer" +
+        (full ? " enlarged" : "") +
+        (simple ? " product" : "") +
+        (parts ? " inspected" : "") +
+        (scan ? " scanned" : "")
+      }
+    >
+      {(!simple || full) && (
+        <div className="vtop">
+          <h2>
+            <Box />
+            {dev.name}
+          </h2>
+          <div className="modeSwitch">
+            <button
+              disabled={failure}
+              aria-pressed={!flat}
+              onClick={() => mode(false)}
+            >
+              سه‌بعدی
+            </button>
+            <button aria-pressed={flat} onClick={() => mode(true)}>
+              دوبعدی
+            </button>
+          </div>
           <button
-            disabled={failure}
-            aria-pressed={!flat}
-            onClick={() => mode(false)}
+            className="icon"
+            title={full ? "خروج از تمام‌صفحه" : "تمام‌صفحه"}
+            onClick={() => expand(!full)}
           >
-            سه‌بعدی
-          </button>
-          <button aria-pressed={flat} onClick={() => mode(true)}>
-            دوبعدی
+            {full ? <Minimize2 /> : <Maximize2 />}
           </button>
         </div>
-        <button
-          className="icon"
-          title={full ? "خروج از تمام‌صفحه" : "تمام‌صفحه"}
-          onClick={() => expand(!full)}
-        >
-          {full ? <Minimize2 /> : <Maximize2 />}
-        </button>
-      </div>
+      )}
       <div className={"viewport " + (flat ? "ortho" : "persp")}>
         <div
           className="gpu"
@@ -295,7 +307,7 @@ function Viewer({
         <div className="partsTag coolant" hidden={!parts || flat}>
           خط مبرد
         </div>
-        {!flat && (
+        {!flat && (!simple || full) && (
           <div className="zoomers">
             <button
               className="icon"
@@ -332,44 +344,127 @@ function Viewer({
           </div>
         )}
       </div>
-      <div className="vfoot">
-        <div>
-          <button className="secondary" onClick={() => setDoor(!open)}>
-            {open ? <DoorClosed /> : <DoorOpen />}
-            {open ? "بستن درب" : "باز کردن درب"}
-          </button>
-          <button
-            className="secondary"
-            onClick={() => {
-              controller.current?.reset();
-              setDoor(null);
-              inspect(false);
-              thermal(false);
-            }}
-          >
-            <RotateCcw />
-            بازنشانی دید
-          </button>
+      {simple && !full ? (
+        <div className="productFoot">
+          <div className="glassDock">
+            <button
+              className="glass"
+              aria-pressed={open}
+              onClick={() => {
+                setDoor(!open);
+                inspect(false);
+              }}
+            >
+              {open ? <DoorClosed /> : <DoorOpen />}
+              {open ? "بستن درب" : "باز کردن درب"}
+            </button>
+            {!flat && (
+              <>
+                <button
+                  className="glass"
+                  aria-pressed={parts}
+                  onClick={() => {
+                    inspect(!parts);
+                    setDoor(null);
+                    thermal(false);
+                  }}
+                >
+                  <Layers3 />
+                  قطعات
+                </button>
+                <button
+                  className="glass"
+                  disabled={!p}
+                  aria-pressed={scan}
+                  onClick={() => {
+                    thermal(!scan);
+                    inspect(false);
+                  }}
+                >
+                  <ScanLine />
+                  حرارتی
+                </button>
+              </>
+            )}
+            <button
+              className="glass round"
+              title="بازنشانی دید"
+              aria-label="بازنشانی دید"
+              onClick={() => {
+                controller.current?.reset();
+                setDoor(null);
+                inspect(false);
+                thermal(false);
+              }}
+            >
+              <RotateCcw />
+            </button>
+            <button
+              className="glass round"
+              title="تمام‌صفحه"
+              aria-label="تمام‌صفحه"
+              onClick={() => expand(true)}
+            >
+              <Maximize2 />
+            </button>
+          </div>
+          <p>
+            {scan ? (
+              "نمایش رنگی آخرین دما بر اساس یک حسگر"
+            ) : manual != null ? (
+              "تغییر درب فقط در مدل انجام می‌شود"
+            ) : parts ? (
+              "نمای داخلی مدار سرمایش"
+            ) : flat ? (
+              "نمای دوبعدی"
+            ) : (
+              <>
+                <Orbit />
+                برای چرخاندن مدل بکشید
+              </>
+            )}
+          </p>
         </div>
-        <p>
-          {manual !== null ? (
-            "تغییر درب فقط در مدل شبیه‌سازی شده است"
-          ) : !flat && scan ? (
-            "رنگ کل کابین بر اساس یک حسگر است و توزیع مکانی دما را نشان نمی‌دهد."
-          ) : !flat && parts ? (
-            "نمای داخلی برای بررسی مسیر مبرد و اواپراتور"
-          ) : failure ? (
-            "نمای دوبعدی فعال است. این مرورگر از WebGL پشتیبانی نمی‌کند."
-          ) : flat ? (
-            "مدار سرمایش و وضعیت کمپرسور"
-          ) : (
-            <>
-              <Orbit />
-              برای چرخش بکشید و برای بزرگ‌نمایی اسکرول کنید
-            </>
-          )}
-        </p>
-      </div>
+      ) : (
+        <div className="vfoot">
+          <div>
+            <button className="secondary" onClick={() => setDoor(!open)}>
+              {open ? <DoorClosed /> : <DoorOpen />}
+              {open ? "بستن درب" : "باز کردن درب"}
+            </button>
+            <button
+              className="secondary"
+              onClick={() => {
+                controller.current?.reset();
+                setDoor(null);
+                inspect(false);
+                thermal(false);
+              }}
+            >
+              <RotateCcw />
+              بازنشانی دید
+            </button>
+          </div>
+          <p>
+            {manual !== null ? (
+              "تغییر درب فقط در مدل شبیه‌سازی شده است"
+            ) : !flat && scan ? (
+              "رنگ کل کابین بر اساس یک حسگر است و توزیع مکانی دما را نشان نمی‌دهد."
+            ) : !flat && parts ? (
+              "نمای داخلی برای بررسی مسیر مبرد و اواپراتور"
+            ) : failure ? (
+              "نمای دوبعدی فعال است. این مرورگر از WebGL پشتیبانی نمی‌کند."
+            ) : flat ? (
+              "مدار سرمایش و وضعیت کمپرسور"
+            ) : (
+              <>
+                <Orbit />
+                برای چرخش بکشید و برای بزرگ‌نمایی اسکرول کنید
+              </>
+            )}
+          </p>
+        </div>
+      )}
     </section>
   );
 }

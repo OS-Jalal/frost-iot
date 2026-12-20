@@ -15,3 +15,4 @@ export default function Layout({ children }: { children: React.ReactNode }) {
 
 import "./twin.css";
 import "./lab.css";
+import "./glass.css";
