@@ -1,3 +1,4 @@
+import { labDevice, type Guard } from "./fridge";
 export const hour = 3600000,
   gap = hour / 4;
 export type Point = {
@@ -16,7 +17,12 @@ export type Device = {
   high: number;
   url?: string;
 };
-export type Feed = { samples: Point[]; error?: boolean; estimated?: boolean };
+export type Feed = {
+  samples: Point[];
+  error?: boolean;
+  estimated?: boolean;
+  guard?: Guard;
+};
 export const devices: Device[] = [
   {
     id: "FR-001",
@@ -56,6 +62,7 @@ export const devices: Device[] = [
     url: "/api/telemetry",
   },
 ];
+devices.push(labDevice);
 export function fa(n: number | string) {
   return String(n)
     .replace(/[0-9]/g, (x) => "۰۱۲۳۴۵۶۷۸۹"[+x])
@@ -146,12 +153,31 @@ export async function loadFeed(url: string): Promise<Feed> {
   return {
     samples: [...unique.values()].sort((a, b) => a.ts - b.ts),
     estimated: json.estimated === true,
+    guard: url.startsWith("/api/fridge") ? json.guard : undefined,
   };
 }
 export function status(dev: Device, feed: Feed | undefined, now: number) {
   const last = feed?.samples.at(-1);
+  const g = feed?.guard,
+    probe = g?.probes.find((p) => p.key === g.channel);
+  const clockTime = g?.deviceTime;
+  const issue = g?.issues.includes("device")
+    ? "ارتباط دستگاه قطع است"
+    : probe?.fault
+      ? "خطای حسگر"
+      : probe?.fixed
+        ? "حسگر ثابت مانده"
+        : clockTime && (clockTime > now + 60000 || now - clockTime > gap)
+          ? "زمان سنسور قدیمی است"
+          : "";
   const current =
-    last && !feed?.error && now - last.ts <= gap ? last : undefined;
+    last &&
+    !issue &&
+    !feed?.error &&
+    now - last.ts <= gap &&
+    last.ts <= now + 60000
+      ? last
+      : undefined;
   const hot = current && current.t > dev.high,
     cold = current && dev.low != null && current.t < dev.low;
   const code: "offline" | "warning" | "ok" | "loading" = !feed
@@ -165,15 +191,17 @@ export function status(dev: Device, feed: Feed | undefined, now: number) {
     ? "در حال دریافت"
     : feed.error
       ? "خطای اتصال"
-      : !last
-        ? "بدون داده"
-        : !current
-          ? "داده قدیمی"
-          : hot
-            ? "دمای بالا"
-            : cold
-              ? "دمای پایین"
-              : "عادی";
+      : issue
+        ? issue
+        : !last
+          ? "بدون داده"
+          : !current
+            ? "داده قدیمی"
+            : hot
+              ? "دمای بالا"
+              : cold
+                ? "دمای پایین"
+                : "عادی";
   return { last, current, code, reason };
 }
 export function stats(points: Point[], end: number) {
@@ -188,7 +216,7 @@ export function stats(points: Point[], end: number) {
   points.forEach((p, i) => {
     const next = points[i + 1],
       elapsed = (next?.ts ?? end) - p.ts;
-    const duration = Math.max(0, elapsed > gap ? 300000 : elapsed);
+    const duration = Math.max(0, elapsed > gap ? 0 : elapsed);
     if (p.on != null) {
       known += duration;
       if (p.on) running += duration;
@@ -223,12 +251,13 @@ export function download(points: Point[], dev: Device) {
       p.on == null ? "" : Number(p.on),
       p.kw,
       p.door == null ? "" : Number(p.door),
+      dev.id === "LAB" ? "estimated" : !dev.url ? "demo" : "source",
     ].join(","),
   );
   const url = URL.createObjectURL(
     new Blob(
       [
-        "\uFEFFtimestamp_utc,tehran,temp_C,rh_percent,compressor_on,power_kW,door_open\r\n" +
+        "\uFEFFtimestamp_utc,tehran,temp_C,rh_percent,compressor_on,power_kW,door_open,compressor_source\r\n" +
           rows.join("\r\n"),
       ],
       { type: "text/csv;charset=utf-8" },

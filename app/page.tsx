@@ -31,6 +31,8 @@ import {
   Database,
   SquarePen,
   Printer,
+  ChartSpline,
+  RadioTower,
 } from "lucide-react";
 import { Chart, Twin, Spark, Period } from "./charts";
 import {
@@ -53,6 +55,16 @@ import {
 import { Hourly } from "./hourly";
 import { TwinDetail } from "./model";
 
+import { labDevice } from "./fridge";
+import {
+  MonitorLine,
+  Probes,
+  DayPanel,
+  InstallApp,
+  Events,
+  CycleSummary,
+} from "./monitor";
+import { Analysis, Tracker } from "./analysis";
 const nav = [
   ["داشبورد", LayoutDashboard],
   ["دستگاه‌ها", Refrigerator],
@@ -61,6 +73,8 @@ const nav = [
   ["گزارش‌ها", ChartColumn],
   ["تنظیمات", Settings],
   ["راهنما", CircleHelp],
+  ["تحلیل دما", ChartSpline],
+  ["ردیاب سرور", RadioTower],
 ] as const;
 const labels = {
   offline: "آفلاین",
@@ -210,7 +224,11 @@ function Editor({
         </>
       ) : (
         <p>
-          {dev?.url ? "منبع اصلی سایت علی رحیم‌پور، ورودی C" : "دستگاه نمایشی"}{" "}
+          {dev?.id === "LAB"
+            ? "یخچال آزمایشگاه، حسگر FridgeGuard"
+            : dev?.url
+              ? "منبع اصلی سایت علی رحیم‌پور، ورودی C"
+              : "دستگاه نمایشی"}{" "}
           · این تغییرات فقط روی پایش در این مرورگر اثر دارند.
         </p>
       )}
@@ -233,7 +251,7 @@ export default function Page() {
     [end, setEnd] = useState(0),
     [page, go] = useState(2),
     [list, update] = useState<Device[]>(devices),
-    [selected, select] = useState("FR-001");
+    [selected, select] = useState("LAB");
   const [feeds, setFeeds] = useState<Record<string, Feed>>({}),
     [range, setRange] = useState(24),
     [popup, show] = useState(""),
@@ -245,11 +263,11 @@ export default function Page() {
     [collapse, fold] = useState(false),
     [busy, spin] = useState(false),
     [refresh, request] = useState(0),
-    [rate, interval] = useState(60),
+    [rate, interval] = useState(30),
     [name, rename] = useState("علی رحیم‌پور"),
     [ack, accept] = useState<string[]>([]),
     [message, notify] = useState("");
-  const [realOnly, hideDemo] = useState(false);
+  const [realOnly, hideDemo] = useState(true);
   const active = list.filter((d) => !realOnly || d.url);
   const dev = active.find((d) => d.id === selected) ?? active[0];
   const data = feeds[dev.id],
@@ -263,6 +281,7 @@ export default function Page() {
     s = stats(day, end);
   const close = () => show("");
   const navigate = (n: number) => {
+    if (n === 7 || n === 8) select("LAB");
     go(n);
     close();
     toggle(false);
@@ -282,13 +301,14 @@ export default function Page() {
     try {
       const a = JSON.parse(localStorage.getItem("frost-v1") || "null");
       if (a) {
-        update(a.list);
-        select(a.selected);
+        const migrated = a.list.some((v: Device) => v.id === "LAB");
+        update(migrated ? a.list : [...a.list, labDevice]);
+        select(migrated ? a.selected : "LAB");
         theme(a.twinTheme ?? true);
-        interval(a.rate);
+        interval(migrated ? a.rate : 30);
         rename(a.name);
         accept(a.ack);
-        hideDemo(a.realOnly);
+        hideDemo(migrated ? a.realOnly : true);
       }
     } catch {}
     const time = Date.now();
@@ -320,8 +340,17 @@ export default function Page() {
   }, [list, selected, dark, rate, name, ack, realOnly, ready]);
   useEffect(() => {
     if (!ready) return;
-    let cancel = false;
+    let cancel = false,
+      running = false,
+      queued = false;
     const sync = async () => {
+      if (cancel) return;
+      if (running) {
+        queued = true;
+        return;
+      }
+      running = true;
+      spin(true);
       const time = Date.now();
       setEnd(time);
       setFeeds((old) => ({
@@ -348,16 +377,33 @@ export default function Page() {
               if (!cancel)
                 setFeeds((old) => ({
                   ...old,
-                  [d.id]: { samples: old[d.id]?.samples ?? [], error: true },
+                  [d.id]: {
+                    ...old[d.id],
+                    samples: old[d.id]?.samples ?? [],
+                    error: true,
+                  },
                 }));
             }
           }),
       );
+      running = false;
+      if (!cancel) spin(false);
+      if (queued && !cancel) {
+        queued = false;
+        void sync();
+      }
     };
     sync();
+    const resync = () => {
+      if (!document.hidden) sync();
+    };
+    document.addEventListener("visibilitychange", resync);
+    window.addEventListener("online", resync);
     const timer = setInterval(sync, rate * 1000);
     return () => {
       cancel = true;
+      document.removeEventListener("visibilitychange", resync);
+      window.removeEventListener("online", resync);
       clearInterval(timer);
     };
   }, [list, ready, refresh, rate]);
@@ -395,8 +441,6 @@ export default function Page() {
   const report = () => show("report");
   const syncNow = () => {
     request(refresh + 1);
-    spin(true);
-    setTimeout(() => spin(false), 900);
   };
   const editButton = (d: Device) => (
     <button
@@ -458,6 +502,39 @@ export default function Page() {
       note: "در ۲۴ ساعت گذشته",
     },
   ];
+  const lab = dev.id === "LAB";
+  const values = lab
+    ? [
+        {
+          ...cards[0],
+          title: p ? "دمای فعلی" : "آخرین دمای ثبت‌شده",
+          value: num(last?.t),
+          note: last ? stamp(last.ts) : "بدون ثبت",
+        },
+        {
+          ...cards[1],
+          icon: Thermometer,
+          title: "میانگین روز",
+          value: num(s.avg, 2),
+          unit: "°C",
+          note: fa(day.length) + " خوانش در ۲۴ ساعت",
+          values: day.filter((_, i) => i % 20 === 0).map((v) => v.t),
+        },
+        { ...cards[2], title: "کمپرسور تخمینی" },
+        {
+          ...cards[3],
+          title: "بیشینه دما",
+          value: num(s.max),
+          unit: "°C",
+          note: "کمینه " + num(s.min) + "°",
+          icon: ChartSpline,
+          values: day
+            .slice(-95)
+            .filter((_, i) => i % 4 === 0)
+            .map((v) => v.t),
+        },
+      ]
+    : cards;
   const table = (
     <section className="panel devices">
       <div className="panelTitle">
@@ -582,7 +659,7 @@ export default function Page() {
           </span>
         </button>
         <nav>
-          {[2, 0, 1, 3, 4, 5, 6].map((i) => {
+          {[2, 0, 7, 8, 1, 3, 4, 5, 6].map((i) => {
             const [title, Icon] = nav[i];
             return (
               <button
@@ -599,6 +676,7 @@ export default function Page() {
           })}
         </nav>
         <div className="sideEnd">
+          <InstallApp />
           <button className="profile" onClick={() => navigate(5)}>
             <strong>
               {name
@@ -696,7 +774,14 @@ export default function Page() {
               </div>
             )}
           </div>
-          {dev.url && [0, 2, 4].includes(page) && (
+          {lab && [0, 2, 4, 7].includes(page) && (
+            <MonitorLine
+              {...{ data, p, now, reason, busy, rate, end }}
+              edit={editButton(dev)}
+              tracker={() => navigate(8)}
+            />
+          )}
+          {!lab && dev.url && [0, 2, 4].includes(page) && (
             <div className="panel source">
               <Database />
               <span>
@@ -711,7 +796,7 @@ export default function Page() {
           {page === 0 && (
             <>
               <div className="cards">
-                {cards.map(
+                {values.map(
                   (
                     { title, icon: Icon, color, value, unit, values, note },
                     i,
@@ -739,8 +824,28 @@ export default function Page() {
               </div>
             </>
           )}
+          {page === 0 && <DayPanel {...{ day, end, dev, p }} />}
           {(page === 0 || page === 1) && table}
-          {page === 2 && <TwinDetail key={dev.id} {...{ dev, p, day, end }} />}
+          {page === 2 && (
+            <TwinDetail
+              key={dev.id}
+              {...{ dev, p, day, end, last, guard: data?.guard }}
+            />
+          )}
+          {page === 2 && (
+            <CycleSummary
+              points={day}
+              end={end}
+              range={24}
+              estimated={!!data?.estimated}
+              live={p}
+            />
+          )}
+          {page === 7 && <Analysis feed={data} end={end} dev={dev} />}
+          {page === 8 && <Tracker refresh={refresh} />}
+          {lab && [0, 2, 7, 3].includes(page) && (
+            <Probes {...{ data, now }} graph={() => navigate(7)} />
+          )}
           {page === 3 && (
             <section className="panel content">
               <div className="panelTitle">
@@ -798,11 +903,19 @@ export default function Page() {
                 <p>
                   {stamp(end - hour * range)} تا {stamp(end)} به وقت تهران ·{" "}
                   {fa(points.length)} نمونه · کارکرد کمپرسور{" "}
-                  {num(stats(points, end).duty)}٪
+                  {num(stats(points, end).duty)}٪{" "}
+                  {data?.estimated && " (تخمینی)"} · {reason} · حدود تنظیم‌شده{" "}
+                  {num(dev.low)} تا {num(dev.high)} درجه
                 </p>
               </div>
               <Chart {...{ points, dev, end, range, set: setRange }} />
+              <CycleSummary
+                {...{ points, end, range }}
+                estimated={!!data?.estimated}
+                live={p}
+              />
               <Hourly {...{ points, end, dev, range }} />
+              <Events {...{ points, end }} estimated={!!data?.estimated} />
               <section className="panel devices">
                 <div className="panelTitle">
                   <h2>
@@ -825,7 +938,7 @@ export default function Page() {
                           "زمان ثبت",
                           "دما (°C)",
                           "رطوبت (٪)",
-                          "کمپرسور",
+                          data?.estimated ? "کمپرسور تخمینی" : "کمپرسور",
                           "توان (kW)",
                           "درب",
                         ].map((k) => (
@@ -872,7 +985,7 @@ export default function Page() {
                   rename(String(f.get("user")).trim() || name);
                   interval(Number(f.get("rate")));
                   hideDemo(f.has("real"));
-                  if (f.has("real") && !dev.url) select("C");
+                  if (f.has("real") && !dev.url) select("LAB");
                   notify("تنظیمات در مرورگر ذخیره شد.");
                 }}
               >
@@ -888,7 +1001,7 @@ export default function Page() {
                 <label>
                   فاصله دریافت داده
                   <select name="rate" defaultValue={rate}>
-                    {[30, 60, 120, 300].map((v) => (
+                    {[15, 30, 60, 120, 300].map((v) => (
                       <option key={v} value={v}>
                         {fa(v)} ثانیه
                       </option>
@@ -927,10 +1040,12 @@ export default function Page() {
               </h2>
               <h3>اتصال به یخچال اصلی</h3>
               <p>
-                از انتخابگر بالای صفحه، «یخچال ورودی C» را انتخاب کنید. دما و
-                وضعیت کمپرسور از سایت alirahimpour.ir خوانده می‌شوند. داده‌های
-                نمایشی شامل رطوبت، توان و درب هستند. نبود این حسگرها در دستگاه
-                واقعی با خط تیره نشان داده می‌شود.
+                یخچال آزمایشگاه از FridgeGuard خوانده می‌شود. در صفحه تحلیل،
+                زمان و دما از داده‌های همین دستگاه‌اند و وضعیت کمپرسور از جهت
+                تغییر دما تخمین زده می‌شود. «یخچال ورودی C» منبع مستقل
+                alirahimpour.ir است. داده‌های نمایشی شامل رطوبت، توان و درب
+                هستند. نبود این حسگرها در دستگاه واقعی با خط تیره نشان داده
+                می‌شود.
               </p>
               <button
                 className="primary"
@@ -938,6 +1053,21 @@ export default function Page() {
               >
                 نمایش ورودی C
               </button>
+              <h3>داده‌های یخچال آزمایشگاه</h3>
+              <p>
+                «زمان حسگر» از زمان دستگاه در آخرین خوانش ردیاب و «آخرین بررسی
+                مبدأ» از زمان استعلام سایت است. در صورت قطع دستگاه، اعداد قدیمی
+                روی مدل با برچسب آخرین ثبت نمایش داده می‌شوند. دمای حسگر به همان
+                واحد و مقیاس سایت مبدأ نمایش داده می‌شود. بدون تأیید
+                کالیبراسیون، صحت فیزیکی دما قابل تشخیص نیست.
+              </p>
+              <p>
+                دکمه اسکن، رنگ کابین را از یک دماسنج می‌گیرد. مدل قطعات و
+                قفسه‌ها شماتیک است. بازپخش فقط روی نمونه‌های موجود حرکت می‌کند.
+                در صفحه تحلیل، آمار برازش و کارکرد مبدأ از FridgeGuard می‌آید.
+                در صفحه دوقلو و گزارش، کارکرد از مدت وضعیت‌های معلوم حساب
+                می‌شود. در نتیجه درصدها هنگام وقفه می‌توانند متفاوت باشند.
+              </p>
               <h3>افزودن دستگاه</h3>
               <p>
                 از بخش دستگاه‌ها یک نشانی HTTPS سازگار با قالب JSON فرم اضافه
@@ -950,8 +1080,8 @@ export default function Page() {
               <p>
                 بعد از ۱۵ دقیقه بدون نمونه، دستگاه آفلاین محسوب می‌شود. میانگین
                 دما بر اساس نمونه‌های موجود است. انرژی از توان و مدت بین ثبت‌ها
-                محاسبه می‌شود. در وقفه‌های طولانی، حداکثر پنج دقیقه به آخرین
-                وضعیت نسبت داده می‌شود. زمان‌ها به وقت تهران است.
+                محاسبه می‌شود. وقفه‌های بیش از ۱۵ دقیقه از محاسبه زمان کارکرد
+                حذف می‌شوند. زمان‌ها به وقت تهران است.
               </p>
               <p>
                 هشدارها هنگام باز بودن پنل بررسی می‌شوند. تنظیمات و دستگاه‌های
@@ -959,6 +1089,7 @@ export default function Page() {
                 بصری است و فرمانی برای تجهیزات ارسال نمی‌کند.
               </p>
               <h3>نصب وب‌اپ</h3>
+              <InstallApp />
               <p>
                 در منوی مرورگر گزینه نصب برنامه یا افزودن به صفحه اصلی را انتخاب
                 کنید.

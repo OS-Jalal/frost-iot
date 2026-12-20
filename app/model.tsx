@@ -23,6 +23,8 @@ import {
   Layers3,
   Snowflake,
   ChartSpline,
+  ScanLine,
+  Clock3,
 } from "lucide-react";
 import {
   type Device,
@@ -149,12 +151,14 @@ function Schematic({ reading, open }: MachineState) {
 }
 function Viewer({
   p,
+  stale,
   dev,
   history,
 }: {
   p?: Point;
   dev: Device;
   history: boolean;
+  stale?: boolean;
 }) {
   const host = useRef<HTMLDivElement>(null),
     controller = useRef<ReturnType<typeof createScene> | null>(null);
@@ -163,11 +167,20 @@ function Viewer({
     [loaded, ready] = useState(false),
     [manual, setDoor] = useState<boolean | null>(null),
     [full, expand] = useState(false),
-    [parts, inspect] = useState(false);
+    [parts, inspect] = useState(false),
+    [scan, thermal] = useState(false);
   const hot = !!p && (p.t > dev.high || (dev.low != null && p.t < dev.low));
   const open = manual ?? p?.door ?? false;
-  const live = useRef<MachineState>({ reading: p, open, flat, hot, parts });
-  live.current = { reading: p, open, flat, hot, parts };
+  const live = useRef<MachineState>({
+    reading: p,
+    open,
+    flat,
+    hot,
+    parts,
+    scan,
+    stale,
+  });
+  live.current = { reading: p, open, flat, hot, parts, scan, stale };
   useEffect(() => {
     let dead = false;
     import("./scene")
@@ -263,7 +276,7 @@ function Viewer({
         <div className="sensor temperature" data-warn={hot}>
           <span>
             <Thermometer />
-            دمای کابین
+            {stale ? "آخرین دما" : "دمای کابین"}
           </span>
           <strong dir="ltr">
             {num(p?.t)} <small>°C</small>
@@ -272,7 +285,7 @@ function Viewer({
         <div className="sensor compressor" data-off={!p?.on}>
           <span>
             <Fan className={p?.on ? "spinning" : ""} />
-            کمپرسور
+            {dev.id === "LAB" ? "کمپرسور تخمینی" : "کمپرسور"}
           </span>
           <strong>{statusText(p)}</strong>
         </div>
@@ -284,6 +297,15 @@ function Viewer({
         </div>
         {!flat && (
           <div className="zoomers">
+            <button
+              className="icon"
+              title="نمای حرارتی بر اساس دمای کابین"
+              aria-label="نمای حرارتی"
+              aria-pressed={scan}
+              onClick={() => thermal(!scan)}
+            >
+              <ScanLine />
+            </button>
             <button
               className="icon"
               title="نمای قطعات"
@@ -322,6 +344,7 @@ function Viewer({
               controller.current?.reset();
               setDoor(null);
               inspect(false);
+              thermal(false);
             }}
           >
             <RotateCcw />
@@ -331,6 +354,8 @@ function Viewer({
         <p>
           {manual !== null ? (
             "تغییر درب فقط در مدل شبیه‌سازی شده است"
+          ) : !flat && scan ? (
+            "رنگ کل کابین بر اساس یک حسگر است و توزیع مکانی دما را نشان نمی‌دهد."
           ) : !flat && parts ? (
             "نمای داخلی برای بررسی مسیر مبرد و اواپراتور"
           ) : failure ? (
@@ -349,15 +374,23 @@ function Viewer({
   );
 }
 
-type Props = { p?: Point; dev: Device; day: Point[]; end: number };
-export function TwinDetail({ dev, p, day, end }: Props) {
+type Props = {
+  last?: Point;
+  guard?: import("./fridge").Guard;
+  p?: Point;
+  dev: Device;
+  day: Point[];
+  end: number;
+};
+export function TwinDetail({ dev, p, day, end, last: lastRow, guard }: Props) {
   const [chosen, select] = useState<number | null>(null),
     [playing, play] = useState(false),
     [range, period] = useState(24);
   const start = end - range * hour;
   const samples = day.filter((v) => v.ts >= start),
     last = samples.length - 1;
-  const cursor = chosen == null ? last : Math.max(0, Math.min(last, chosen));
+  const pos = chosen == null ? -1 : samples.findIndex((v) => v.ts >= chosen);
+  const cursor = pos < 0 ? last : pos;
   const history = chosen !== null && last >= 0;
   const reading = history ? samples[cursor] : p;
   useEffect(() => {
@@ -366,12 +399,12 @@ export function TwinDetail({ dev, p, day, end }: Props) {
       play(false);
       return;
     }
-    const id = setTimeout(() => select(cursor + 1), 270);
+    const id = setTimeout(() => select(samples[cursor + 1]?.ts ?? null), 270);
     return () => clearTimeout(id);
   }, [playing, cursor, last]);
   function rewind(index: number | null) {
     play(false);
-    select(index);
+    select(index == null ? null : (samples[index]?.ts ?? null));
   }
   const record = history ? day.filter((v) => v.ts <= reading!.ts) : day;
   let since = reading?.ts;
@@ -382,6 +415,8 @@ export function TwinDetail({ dev, p, day, end }: Props) {
       since = r.ts;
     }
   const s = stats(samples, end);
+  const stale = !history && !p && !!lastRow;
+  const display = stale ? { ts: lastRow.ts, t: lastRow.t } : reading;
   const metrics = [
     {
       title: "مدت وضعیت فعلی",
@@ -418,6 +453,26 @@ export function TwinDetail({ dev, p, day, end }: Props) {
       c: "amber",
     },
   ];
+  if (dev.id === "LAB") {
+    metrics[0] = {
+      title: history
+        ? "دمای بازپخش"
+        : p
+          ? "دمای حسگر " + (guard?.channel.toUpperCase() ?? "C")
+          : "آخرین دمای ثبت‌شده",
+      value: num(display?.t) + " °C",
+      note: display
+        ? stamp(display.ts) + (stale ? " · قدیمی" : "")
+        : "بدون ثبت",
+      ico: Thermometer,
+      c: "cyan",
+    };
+    metrics[2].note = "وضعیت فعلی · " + statusText(reading);
+    metrics[1].note = "تخمینی · " + num(s.known / hour) + " ساعت معتبر";
+    if (guard)
+      metrics[3].note =
+        "خاموش " + (s.known ? duration(s.known - s.running) : "—");
+  }
   const minimum = Math.floor(s.min ?? 0) - 1,
     maximum = Math.ceil(s.max ?? 8) + 1;
   const x = (ts: number) => ((ts - start) / (end - start)) * 100;
@@ -436,7 +491,7 @@ export function TwinDetail({ dev, p, day, end }: Props) {
   const blocks = samples.map((v, i) => {
     const next = samples[i + 1]?.ts ?? end,
       elapsed = next - v.ts,
-      stop = elapsed > gap ? v.ts + 300000 : next;
+      stop = elapsed > gap ? v.ts : next;
     return {
       from: x(v.ts),
       width: x(stop) - x(v.ts),
@@ -446,7 +501,7 @@ export function TwinDetail({ dev, p, day, end }: Props) {
   });
   return (
     <div className="twinLayout">
-      <Viewer p={reading} history={history} dev={dev} />
+      <Viewer p={display} stale={stale} history={history} dev={dev} />
       <div className="analysis">
         <div className="readings">
           {metrics.map(({ title, value, note, ico: Icon, c }) => (
@@ -457,7 +512,9 @@ export function TwinDetail({ dev, p, day, end }: Props) {
                 </i>
                 {title}
               </div>
-              <b>{value}</b>
+              <b>
+                <bdi dir={value.includes("°C") ? "ltr" : "rtl"}>{value}</bdi>
+              </b>
               <small>{note}</small>
             </section>
           ))}
@@ -466,10 +523,12 @@ export function TwinDetail({ dev, p, day, end }: Props) {
           <div className="traceTitle">
             <h2>
               <ChartSpline />
-              دما و عملکرد کمپرسور
+              {dev.id === "LAB"
+                ? "دما و تخمین کمپرسور"
+                : "دما و عملکرد کمپرسور"}
             </h2>
             <div className="modeSwitch">
-              {[1, 6, 24].map((h) => (
+              {[2, 6, 24].map((h) => (
                 <button
                   key={h}
                   aria-pressed={range === h}
@@ -489,6 +548,7 @@ export function TwinDetail({ dev, p, day, end }: Props) {
                 <span>روشن</span>
                 <span>خاموش</span>
                 <span>بدون داده</span>
+                <small>{fa(samples.length)} ثبت</small>
               </div>
               <div
                 className="historyPlot"
@@ -529,7 +589,17 @@ export function TwinDetail({ dev, p, day, end }: Props) {
                   )}
                   {samples.map((v, i) => {
                     const next = samples[i + 1];
-                    if (!next || next.ts - v.ts > gap) return null;
+                    if (!next || next.ts - v.ts > gap)
+                      return (
+                        <ellipse
+                          key={v.ts}
+                          cx={x(v.ts) * 10}
+                          cy={y(v.t) * 2}
+                          rx="5"
+                          ry="3"
+                          fill="var(--cold)"
+                        />
+                      );
                     return (
                       <line
                         key={v.ts}
@@ -593,7 +663,8 @@ export function TwinDetail({ dev, p, day, end }: Props) {
                   disabled={last < 1}
                   aria-label={playing ? "توقف" : "بازپخش"}
                   onClick={() => {
-                    if (!playing && cursor >= last) select(0);
+                    if (!playing && cursor >= last)
+                      select(samples[0]?.ts ?? null);
                     play(!playing);
                   }}
                 >

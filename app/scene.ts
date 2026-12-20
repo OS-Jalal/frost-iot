@@ -9,6 +9,8 @@ export type MachineState = {
   flat: boolean;
   hot: boolean;
   parts: boolean;
+  scan: boolean;
+  stale?: boolean;
 };
 export function createScene(
   host: HTMLDivElement,
@@ -168,17 +170,22 @@ export function createScene(
   );
   let lastText = "";
   function drawText() {
-    const { reading, hot } = state.current;
+    const { reading, hot, stale } = state.current;
     const str = reading ? reading.t.toFixed(1) + " °C" : "— °C";
-    if (lastText === str + hot) return;
-    lastText = str + hot;
+    if (lastText === str + hot + stale) return;
+    lastText = str + hot + stale;
     const c = dc.getContext("2d")!;
     c.fillStyle = "#061525";
     c.fillRect(0, 0, 512, 180);
-    c.font = "bold 112px Arial";
+    c.font = stale ? "bold 94px Arial" : "bold 112px Arial";
     c.textAlign = "center";
     c.fillStyle = hot ? "#ff9867" : "#79f8ff";
-    c.fillText(str, 256, 132);
+    c.fillText(str, 256, stale ? 100 : 132);
+    if (stale) {
+      c.font = "bold 44px Arial";
+      c.fillStyle = "#ffba59";
+      c.fillText("LAST", 256, 157);
+    }
     tex.needsUpdate = true;
   }
   // Evaporator and wire shelves
@@ -198,6 +205,136 @@ export function createScene(
     for (const x of [-0.85, 0.85])
       box(0.04, 0.053, 0.91, steel, x, y - 0.02, 0);
   }
+  // Probe assembly and independent status LED
+  const indicator = neon(0xf4ad43);
+  box(0.185, 0.174, 0.098, black, 0.66, 0.934, 0.32, root, 0.016);
+  box(0.112, 0.084, 0.013, indicator, 0.66, 0.94, 0.376);
+  mesh(
+    new T.CylinderGeometry(0.023, 0.018, 0.23, 18),
+    edge,
+    0.66,
+    0.754,
+    0.324,
+  );
+  tube(
+    [
+      [0.66, 1, 0.32],
+      [0.66, 1.14, 0.32],
+      [0.734, 1.205, 0.27],
+      [0.734, 1.38, -0.3],
+    ],
+    rubber,
+    0.012,
+  );
+  for (const x of [-0.84, 0.84])
+    for (const y of [1.672, 1.514])
+      mesh(
+        new T.CylinderGeometry(0.014, 0.014, 0.025, 12),
+        edge,
+        x,
+        y,
+        0.659,
+      ).rotation.x = Math.PI / 2;
+  // The open cutaway reveals the condenser and a controller on the service wall
+  const service = new T.Group();
+  root.add(service);
+  box(0.065, 0.64, 0.41, black, -1.043, 0.675, 0.02, service, 0.025);
+  box(0.021, 0.53, 0.33, steel, -1.081, 0.675, 0.02, service, 0.01);
+  box(0.018, 0.19, 0.23, black, -1.095, 0.774, 0.02, service);
+  for (let j = 0; j < 4; j++)
+    box(0.012, 0.029, 0.21, frame, -1.093, 0.47 + j * 0.052, 0.02, service);
+  for (let j = 0; j < 3; j++)
+    box(
+      0.014,
+      0.026,
+      0.037,
+      j === 0 ? indicator : blue,
+      -1.11,
+      0.8,
+      -0.05 + j * 0.07,
+      service,
+    );
+  tube(
+    [
+      [-1.065, 0.36, 0],
+      [-1.065, 0.24, 0],
+      [-1.068, 0.17, -0.28],
+      [-1.064, -0.92, -0.28],
+      [-1.0, -1.08, -0.28],
+    ],
+    rubber,
+    0.02,
+    service,
+  );
+  for (let i = 0; i < 5; i++) {
+    const y = -0.82 + i * 0.39;
+    box(0.075, 0.035, 0.163, frame, -1.026, y, -0.31, service);
+  }
+  for (let i = 0; i < 12; i++) {
+    const y = -1.42 + i * 0.227;
+    tube(
+      [
+        [-0.81, y, -0.68],
+        [0.73, y, -0.68],
+        [0.81, y + 0.05, -0.68],
+        [0.81, y + 0.081, -0.68],
+        [0.73, y + 0.116, -0.68],
+        [-0.81, y + 0.116, -0.68],
+      ],
+      copper,
+      0.018,
+    );
+  }
+  // Reusable low-poly laboratory rack and capped sample vials, decorative only
+  const load = new T.Group();
+  root.add(load);
+  const cap = mat(0x24addb, 0.22),
+    cap2 = mat(0xf2f9ff),
+    vial = mat(0xbde5f4, 0.15);
+  const vialGeo = new T.CylinderGeometry(0.046, 0.044, 0.203, 14),
+    capGeo = new T.CylinderGeometry(0.05, 0.05, 0.043, 14);
+  for (const [x, y, z, n] of [
+    [-0.4, -0.9, 0.05, 5],
+    [0.38, -0.9, -0.08, 4],
+    [-0.46, 0.15, 0.06, 4],
+    [0.34, -0.375, 0.04, 5],
+  ]) {
+    const width = n * 0.128 + 0.042;
+    box(width, 0.068, 0.37, steel, x, y + 0.05, z, load, 0.013);
+    box(width, 0.028, 0.37, edge, x, y + 0.149, z, load);
+    for (const edgeX of [-1, 1])
+      box(
+        0.019,
+        0.15,
+        0.36,
+        aluminum,
+        x + (edgeX * width) / 2,
+        y + 0.103,
+        z,
+        load,
+      );
+    for (let i = 0; i < n; i++)
+      for (let j = 0; j < 2; j++) {
+        const u = x + (i - (n - 1) / 2) * 0.128,
+          v = z + 0.081 - j * 0.151;
+        mesh(vialGeo, vial, u, y + 0.174, v, load);
+        mesh(capGeo, (i + j) % 3 ? cap : cap2, u, y + 0.29, v, load);
+      }
+  }
+  const glowMat = new T.MeshBasicMaterial({
+    transparent: true,
+    opacity: 0.22,
+    depthWrite: false,
+    side: T.DoubleSide,
+  });
+  const region = box(1.71, 2.38, 1.015, glowMat, 0, 0.19, 0.02);
+  const scanMat = new T.MeshBasicMaterial({
+    transparent: true,
+    opacity: 0.45,
+    side: T.DoubleSide,
+    depthWrite: false,
+  });
+  const sheet = box(1.735, 0.015, 1.04, scanMat, 0, 0.18, 0.025);
   // Separate glass doors on actual hinges
   const hinges = [-1, 1].map((side) => {
     const pivot = new T.Group();
@@ -434,7 +571,18 @@ export function createScene(
     const dt = Math.min(0.07, (now - previous) / 1000);
     previous = now;
     t += dt;
-    const { open, reading, flat } = state.current;
+    const { open, reading, flat, hot, scan, stale, parts } = state.current;
+    load.visible = !parts && !scan;
+    region.visible = sheet.visible = scan && !!reading;
+    sheet.position.y = 0.17 + 1.145 * Math.sin(t * 1.52);
+    const tone = stale ? 0xffab45 : hot ? 0xff5e48 : 0x13caff;
+    glowMat.color.set(tone);
+    scanMat.color.set(tone);
+    indicator.color.set(
+      !reading ? 0x68788a : stale ? 0xffbc41 : hot ? 0xff5333 : 0x30ddbc,
+    );
+    glow.color.set(scan ? tone : 0x20caff);
+    glass.opacity = scan ? 0.06 : 0.125;
     if (flat) {
       wasFlat = true;
       return;
@@ -447,7 +595,8 @@ export function createScene(
     for (const h of hinges) h.visible = !state.current.parts || open;
     const on = reading?.on === true;
     strip.color.set(reading?.on == null ? 0x7d91a5 : on ? 0x8bfaff : 0x438db8);
-    glow.intensity = on ? 3.5 : reading?.on == null ? 0.04 : 0.55;
+    glow.intensity =
+      scan && reading ? 4.5 : on ? 3.5 : reading?.on == null ? 0.38 : 0.55;
     frost.visible = on;
     if (on) {
       fan.rotation.z -= dt * 11;
