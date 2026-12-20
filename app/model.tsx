@@ -1,158 +1,642 @@
 "use client";
-import { useState, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
-  RotateCcw,
-  DoorOpen,
-  Box,
+  Timer,
+  Repeat2,
+  Power,
   Activity,
+  Box,
+  DoorOpen,
+  DoorClosed,
+  RotateCcw,
   ZoomIn,
   ZoomOut,
+  Thermometer,
+  Fan,
+  Play,
+  Pause,
+  Orbit,
+  Maximize2,
+  Minimize2,
+  Radio,
+  History,
+  Layers3,
+  Snowflake,
+  ChartSpline,
 } from "lucide-react";
-import { Point, Device, num, fa, hour, stats, clock, gap } from "./data";
-export function TwinDetail({
-  dev,
-  p,
-  day,
-  end,
-}: {
-  dev: Device;
-  p?: Point;
-  day: Point[];
-  end: number;
-}) {
-  const [angle, turn] = useState(27),
-    [open, door] = useState(false),
-    [scale, zoom] = useState(1);
-  const drag = useRef<number | null>(null);
-  const s = stats(day, end);
+import {
+  type Device,
+  type Point,
+  num,
+  fa,
+  hour,
+  gap,
+  stats,
+  clock,
+  stamp,
+} from "./data";
+import type { createScene, MachineState } from "./scene";
+
+const duration = (ms: number) => {
+  const n = Math.floor(ms / 60000);
+  return n >= 60
+    ? fa(Math.floor(n / 60)) + " س " + fa(n % 60) + " د"
+    : fa(n) + " دقیقه";
+};
+const statusText = (p?: Point) =>
+  p?.on == null ? "نامشخص" : p.on ? "روشن" : "خاموش";
+function Schematic({ reading, open }: MachineState) {
   return (
-    <div className="detail">
-      <section className="panel modelPanel">
+    <svg
+      className="diagram"
+      viewBox="0 0 310 450"
+      aria-label="برش عمودی کابین و مدار سرمایش"
+    >
+      <defs>
+        <linearGradient id="lining" x2="0" y2="1">
+          <stop stopColor="#10548a" />
+          <stop offset="1" stopColor="#081d32" />
+        </linearGradient>
+      </defs>
+      <rect
+        x="38"
+        y="12"
+        width="234"
+        height="421"
+        rx="14"
+        fill="#192d45"
+        stroke="#88a8cd"
+        strokeWidth="3"
+      />
+      <rect
+        x="55"
+        y="49"
+        width="200"
+        height="263"
+        rx="4"
+        fill="url(#lining)"
+        stroke="#5f94b4"
+      />
+      <rect x="56" y="326" width="198" height="94" fill="#071624" rx="8" />
+      <g fill="#9adfff">
+        {Array.from({ length: 12 }, (_, i) => (
+          <rect key={i} x={86 + i * 12} y="57" width="6" height="17" />
+        ))}
+      </g>
+      {[118, 173, 228, 283].map((y) => (
+        <path key={y} d={`M65 ${y}h180`} stroke="#9cd6f7" strokeWidth="4" />
+      ))}
+      <g fill="none" strokeWidth="4">
+        <path d="M101 350H46V67H85" stroke="#22cdff" />
+        <path d="M230 67H264V394H223" stroke="#ff9c6c" />
+        {reading?.on && (
+          <path
+            className="coolFlow"
+            d="M101 350H46V67H85M230 67H264V394H223"
+            stroke="#fff"
+            strokeDasharray="5 23"
+          />
+        )}
+      </g>
+      <rect
+        x="80"
+        y="343"
+        width="55"
+        height="64"
+        rx="23"
+        stroke="#96bedb"
+        fill="#475d73"
+      />
+      <circle cx="200" cy="374" r="36" stroke="#7195b4" fill="none" />
+      <g
+        style={{ transformOrigin: "200px 374px" }}
+        className={reading?.on ? "spinning" : ""}
+      >
+        {[0, 60, 120, 180, 240, 300].map((a) => (
+          <ellipse
+            key={a}
+            cx="200"
+            cy="357"
+            rx="6"
+            ry="15"
+            fill="#86cafa"
+            transform={`rotate(${a} 200 374)`}
+          />
+        ))}
+      </g>
+      <text
+        x="155"
+        y="38"
+        direction="ltr"
+        textAnchor="middle"
+        fill="#a5f2ff"
+        fontSize="18"
+      >
+        {num(reading?.t)} °C
+      </text>
+      <path
+        d={
+          open
+            ? "M42 54L8 78V293L42 310M269 54L303 78V293L269 310"
+            : "M155 51V310"
+        }
+        stroke="#addaff"
+        fill="#1e538280"
+        strokeWidth="4"
+      />
+    </svg>
+  );
+}
+function Viewer({
+  p,
+  dev,
+  history,
+}: {
+  p?: Point;
+  dev: Device;
+  history: boolean;
+}) {
+  const host = useRef<HTMLDivElement>(null),
+    controller = useRef<ReturnType<typeof createScene> | null>(null);
+  const [flat, mode] = useState(false),
+    [failure, fail] = useState(false),
+    [loaded, ready] = useState(false),
+    [manual, setDoor] = useState<boolean | null>(null),
+    [full, expand] = useState(false),
+    [parts, inspect] = useState(false);
+  const hot = !!p && (p.t > dev.high || (dev.low != null && p.t < dev.low));
+  const open = manual ?? p?.door ?? false;
+  const live = useRef<MachineState>({ reading: p, open, flat, hot, parts });
+  live.current = { reading: p, open, flat, hot, parts };
+  useEffect(() => {
+    let dead = false;
+    import("./scene")
+      .then(({ createScene }) => {
+        if (!dead && host.current) {
+          controller.current = createScene(host.current, live);
+          ready(true);
+        }
+      })
+      .catch(() => {
+        if (!dead) {
+          mode(true);
+          fail(true);
+        }
+      });
+    return () => {
+      dead = true;
+      controller.current?.dispose();
+      controller.current = null;
+    };
+  }, []);
+  useEffect(() => {
+    if (!full) return;
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") expand(false);
+    };
+    document.addEventListener("keydown", key);
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", key);
+      document.body.style.overflow = "";
+    };
+  }, [full]);
+  useEffect(() => {
+    setDoor(null);
+  }, [history, p?.door]);
+  return (
+    <section className={"panel viewer" + (full ? " enlarged" : "")}>
+      <div className="vtop">
         <h2>
           <Box />
           {dev.name}
         </h2>
-        <div
-          className="stage"
-          onPointerDown={(e) => {
-            drag.current = e.clientX;
-            e.currentTarget.setPointerCapture(e.pointerId);
-          }}
-          onPointerMove={(e) => {
-            if (drag.current !== null) {
-              turn(angle + (e.clientX - drag.current) * 0.6);
-              drag.current = e.clientX;
-            }
-          }}
-          onLostPointerCapture={() => (drag.current = null)}
-        >
-          <div
-            className="cabinet"
-            style={{
-              transform: `scale(${scale}) rotateX(-10deg) rotateY(${angle}deg)`,
-            }}
+        <div className="modeSwitch">
+          <button
+            disabled={failure}
+            aria-pressed={!flat}
+            onClick={() => mode(false)}
           >
-            <i className="metal left" />
-            <i className="metal right" />
-            <i className="metal top" />
-            <i className="metal back" />
-            <i className="metal base" />
-            <div className="metal front">
-              <div className="vent" />
-              <b dir="ltr">{num(p?.t)}°C</b>
-              <div className="inner">
-                {[1, 2, 3, 4, 5].map((i) => (
-                  <i key={i} />
-                ))}
-              </div>
-              {[0, 1].map((i) => (
-                <div
-                  key={i}
-                  className={"glass g" + i}
-                  style={{
-                    transform: `rotateY(${open ? (i ? 100 : -100) : 0}deg)`,
-                  }}
-                >
-                  <i />
-                </div>
-              ))}
-            </div>
-          </div>
+            سه‌بعدی
+          </button>
+          <button aria-pressed={flat} onClick={() => mode(true)}>
+            دوبعدی
+          </button>
         </div>
-        <div className="modelTools">
-          <button className="secondary" onClick={() => door(!open)}>
-            <DoorOpen />
-            {open ? "بستن درب مدل" : "باز کردن درب مدل"}
+        <button
+          className="icon"
+          title={full ? "خروج از تمام‌صفحه" : "تمام‌صفحه"}
+          onClick={() => expand(!full)}
+        >
+          {full ? <Minimize2 /> : <Maximize2 />}
+        </button>
+      </div>
+      <div className={"viewport " + (flat ? "ortho" : "persp")}>
+        <div
+          className="gpu"
+          ref={host}
+          style={{ visibility: flat ? "hidden" : "visible" }}
+        />
+        {flat ? (
+          <Schematic {...live.current} />
+        ) : !loaded ? (
+          <div className="wait3d">
+            <Snowflake />
+            بارگذاری مدل…
+          </div>
+        ) : null}
+        <svg className="pointers" aria-hidden="true">
+          {["temperature", "compressor", "evaporator", "coolant"].map((id) => (
+            <g key={id} data-joint={id}>
+              <path />
+              <circle r="8" opacity=".22" />
+              <circle r="3.5" />
+            </g>
+          ))}
+        </svg>
+        {history && p && (
+          <span className="replayTime">
+            <History />
+            {clock(p.ts)}
+          </span>
+        )}
+        <div className="sensor temperature" data-warn={hot}>
+          <span>
+            <Thermometer />
+            دمای کابین
+          </span>
+          <strong dir="ltr">
+            {num(p?.t)} <small>°C</small>
+          </strong>
+        </div>
+        <div className="sensor compressor" data-off={!p?.on}>
+          <span>
+            <Fan className={p?.on ? "spinning" : ""} />
+            کمپرسور
+          </span>
+          <strong>{statusText(p)}</strong>
+        </div>
+        <div className="partsTag evaporator" hidden={!parts || flat}>
+          اواپراتور
+        </div>
+        <div className="partsTag coolant" hidden={!parts || flat}>
+          خط مبرد
+        </div>
+        {!flat && (
+          <div className="zoomers">
+            <button
+              className="icon"
+              title="نمای قطعات"
+              aria-label="نمای قطعات"
+              aria-pressed={parts}
+              onClick={() => inspect(!parts)}
+            >
+              <Layers3 />
+            </button>
+            <button
+              className="icon"
+              title="بزرگ‌نمایی"
+              onClick={() => controller.current?.zoom(0.86)}
+            >
+              <ZoomIn />
+            </button>
+            <button
+              className="icon"
+              title="کوچک‌نمایی"
+              onClick={() => controller.current?.zoom(1.16)}
+            >
+              <ZoomOut />
+            </button>
+          </div>
+        )}
+      </div>
+      <div className="vfoot">
+        <div>
+          <button className="secondary" onClick={() => setDoor(!open)}>
+            {open ? <DoorClosed /> : <DoorOpen />}
+            {open ? "بستن درب" : "باز کردن درب"}
           </button>
           <button
-            className="square"
-            title="بزرگ‌نمایی"
-            onClick={() => zoom(Math.min(1.35, scale + 0.1))}
-          >
-            <ZoomIn />
-          </button>
-          <button
-            className="square"
-            title="کوچک‌نمایی"
-            onClick={() => zoom(Math.max(0.6, scale - 0.1))}
-          >
-            <ZoomOut />
-          </button>
-          <button
-            className="square"
-            title="بازنشانی"
+            className="secondary"
             onClick={() => {
-              turn(27);
-              zoom(1);
-              door(false);
+              controller.current?.reset();
+              setDoor(null);
+              inspect(false);
             }}
           >
             <RotateCcw />
+            بازنشانی دید
           </button>
         </div>
         <p>
-          برای چرخاندن مدل آن را بکشید. تغییر درب فقط در شبیه‌سازی انجام می‌شود.
+          {manual !== null ? (
+            "تغییر درب فقط در مدل شبیه‌سازی شده است"
+          ) : !flat && parts ? (
+            "نمای داخلی برای بررسی مسیر مبرد و اواپراتور"
+          ) : failure ? (
+            "نمای دوبعدی فعال است. این مرورگر از WebGL پشتیبانی نمی‌کند."
+          ) : flat ? (
+            "مدار سرمایش و وضعیت کمپرسور"
+          ) : (
+            <>
+              <Orbit />
+              برای چرخش بکشید و برای بزرگ‌نمایی اسکرول کنید
+            </>
+          )}
         </p>
-      </section>
-      <section className="panel content">
-        <h2>
-          <Activity />
-          عملکرد کمپرسور
-        </h2>
-        {[
-          ["وضعیت فعلی", p?.on == null ? "نامشخص" : p.on ? "روشن" : "خاموش"],
-          ["دمای فعلی", num(p?.t, 2) + "°C"],
-          ["رطوبت نسبی", num(p?.rh, 0) + "٪"],
-          ["درصد کارکرد", num(s.duty) + "٪"],
-          ["تعداد شروع به کار", s.known ? fa(s.starts) : "—"],
-          ["زمان کارکرد", s.known ? num(s.running / hour) + " ساعت" : "—"],
-          ["زمان دارای داده", num(s.known / hour) + " ساعت"],
-        ].map(([key, v]) => (
-          <div key={key} className="metric">
-            {key}
-            <bdi>{v}</bdi>
-          </div>
-        ))}
-        <h3>تاریخچه ۲۴ ساعت اخیر</h3>
-        <div className="timeline" dir="ltr">
-          {day.map((v, i) => {
-            const span = (day[i + 1]?.ts ?? end) - v.ts;
-            return v.on != null ? (
-              <i
-                key={v.ts}
-                title={clock(v.ts) + (v.on ? " روشن" : " خاموش")}
-                style={{
-                  left: (1 - (end - v.ts) / (24 * hour)) * 100 + "%",
-                  width:
-                    ((span > gap ? 300000 : span) / (24 * hour)) * 100 + "%",
-                  background: v.on ? "var(--blue)" : "#bcc8db",
-                }}
-              />
-            ) : null;
-          })}
+      </div>
+    </section>
+  );
+}
+
+type Props = { p?: Point; dev: Device; day: Point[]; end: number };
+export function TwinDetail({ dev, p, day, end }: Props) {
+  const [chosen, select] = useState<number | null>(null),
+    [playing, play] = useState(false),
+    [range, period] = useState(24);
+  const start = end - range * hour;
+  const samples = day.filter((v) => v.ts >= start),
+    last = samples.length - 1;
+  const cursor = chosen == null ? last : Math.max(0, Math.min(last, chosen));
+  const history = chosen !== null && last >= 0;
+  const reading = history ? samples[cursor] : p;
+  useEffect(() => {
+    if (!playing) return;
+    if (cursor >= last) {
+      play(false);
+      return;
+    }
+    const id = setTimeout(() => select(cursor + 1), 270);
+    return () => clearTimeout(id);
+  }, [playing, cursor, last]);
+  function rewind(index: number | null) {
+    play(false);
+    select(index);
+  }
+  const record = history ? day.filter((v) => v.ts <= reading!.ts) : day;
+  let since = reading?.ts;
+  if (reading?.on != null)
+    for (let i = record.length - 2; i >= 0; i--) {
+      const r = record[i];
+      if (r.on !== reading.on || record[i + 1].ts - r.ts > gap) break;
+      since = r.ts;
+    }
+  const s = stats(samples, end);
+  const metrics = [
+    {
+      title: "مدت وضعیت فعلی",
+      value:
+        reading?.on != null && since
+          ? duration(Math.max(0, (history ? reading.ts : end) - since))
+          : "—",
+      note:
+        since && reading?.on != null
+          ? statusText(reading) + " از " + clock(since)
+          : "وضعیت نامشخص",
+      ico: Timer,
+      c: "cyan",
+    },
+    {
+      title: "کارکرد کمپرسور",
+      value: s.known ? num(s.duty, 1) + "٪" : "—",
+      note: "در " + fa(range) + " ساعت اخیر",
+      ico: Activity,
+      c: "mint",
+    },
+    {
+      title: "دفعات روشن شدن",
+      value: s.known ? fa(s.starts) + " بار" : "—",
+      note: "تغییر از خاموش به روشن",
+      ico: Repeat2,
+      c: "lilac",
+    },
+    {
+      title: "مجموع زمان روشن",
+      value: s.known ? duration(s.running) : "—",
+      note: "خاموش " + (s.known ? duration(s.known - s.running) : "—"),
+      ico: Power,
+      c: "amber",
+    },
+  ];
+  const minimum = Math.floor(s.min ?? 0) - 1,
+    maximum = Math.ceil(s.max ?? 8) + 1;
+  const x = (ts: number) => ((ts - start) / (end - start)) * 100;
+  const y = (t: number) => ((maximum - t) / (maximum - minimum)) * 100;
+  const selected = history ? reading : samples.at(-1);
+  function pointAt(e: React.PointerEvent<HTMLDivElement>) {
+    if (!samples.length) return;
+    const r = e.currentTarget.getBoundingClientRect(),
+      at = start + ((e.clientX - r.left) / r.width) * (end - start);
+    let closest = 0;
+    samples.forEach((v, i) => {
+      if (Math.abs(v.ts - at) < Math.abs(samples[closest].ts - at)) closest = i;
+    });
+    rewind(closest);
+  }
+  const blocks = samples.map((v, i) => {
+    const next = samples[i + 1]?.ts ?? end,
+      elapsed = next - v.ts,
+      stop = elapsed > gap ? v.ts + 300000 : next;
+    return {
+      from: x(v.ts),
+      width: x(stop) - x(v.ts),
+      known: v.on != null,
+      on: v.on,
+    };
+  });
+  return (
+    <div className="twinLayout">
+      <Viewer p={reading} history={history} dev={dev} />
+      <div className="analysis">
+        <div className="readings">
+          {metrics.map(({ title, value, note, ico: Icon, c }) => (
+            <section className={"panel reading " + c} key={title}>
+              <div>
+                <i>
+                  <Icon />
+                </i>
+                {title}
+              </div>
+              <b>{value}</b>
+              <small>{note}</small>
+            </section>
+          ))}
         </div>
-        <p>آبی روشن است، خاکستری خاموش است و هاشور یعنی داده‌ای موجود نیست.</p>
-      </section>
+        <section className="panel trace">
+          <div className="traceTitle">
+            <h2>
+              <ChartSpline />
+              دما و عملکرد کمپرسور
+            </h2>
+            <div className="modeSwitch">
+              {[1, 6, 24].map((h) => (
+                <button
+                  key={h}
+                  aria-pressed={range === h}
+                  onClick={() => {
+                    rewind(null);
+                    period(h);
+                  }}
+                >
+                  {fa(h)} س
+                </button>
+              ))}
+            </div>
+          </div>
+          {samples.length ? (
+            <>
+              <div className="traceLegend">
+                <span>روشن</span>
+                <span>خاموش</span>
+                <span>بدون داده</span>
+              </div>
+              <div
+                className="historyPlot"
+                dir="ltr"
+                onPointerDown={(e) => {
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  pointAt(e);
+                }}
+                onPointerMove={(e) => {
+                  if (e.currentTarget.hasPointerCapture(e.pointerId))
+                    pointAt(e);
+                }}
+              >
+                {[0, 25, 50, 75, 100].map((n) => (
+                  <div key={n} className="hline" style={{ top: n + "%" }}>
+                    <b>
+                      {num(
+                        maximum - ((maximum - minimum) * n) / 100,
+                        (maximum - minimum) % 4 ? 1 : 0,
+                      )}
+                      °
+                    </b>
+                  </div>
+                ))}
+                <svg viewBox="0 0 1000 200" preserveAspectRatio="none">
+                  {blocks.map(
+                    (b, i) =>
+                      b.on && (
+                        <rect
+                          key={i}
+                          x={b.from * 10}
+                          width={b.width * 10}
+                          height="200"
+                          fill="#22b7ff"
+                          opacity=".095"
+                        />
+                      ),
+                  )}
+                  {samples.map((v, i) => {
+                    const next = samples[i + 1];
+                    if (!next || next.ts - v.ts > gap) return null;
+                    return (
+                      <line
+                        key={v.ts}
+                        x1={x(v.ts) * 10}
+                        y1={y(v.t) * 2}
+                        x2={x(next.ts) * 10}
+                        y2={y(next.t) * 2}
+                        vectorEffect="non-scaling-stroke"
+                        strokeWidth="2.4"
+                        strokeLinecap="round"
+                        stroke={
+                          v.on == null
+                            ? "#95a1bc"
+                            : v.on
+                              ? "var(--cold)"
+                              : "var(--warm)"
+                        }
+                      />
+                    );
+                  })}
+                </svg>
+                {selected && (
+                  <>
+                    <i
+                      className="scrub"
+                      style={{ left: x(selected.ts) + "%" }}
+                    />
+                    <i
+                      className="point"
+                      style={{
+                        top: y(selected.t) + "%",
+                        left: x(selected.ts) + "%",
+                      }}
+                    />
+                  </>
+                )}
+                <div className="stripes">
+                  {blocks.map(
+                    (b, i) =>
+                      b.known && (
+                        <i
+                          key={i}
+                          style={{
+                            left: b.from + "%",
+                            width: b.width + "%",
+                            background: b.on ? "var(--cold)" : "var(--warm)",
+                          }}
+                        />
+                      ),
+                  )}
+                </div>
+                {[0, 1, 2, 3, 4].map((i) => (
+                  <small key={i} style={{ left: i * 25 + "%" }}>
+                    {clock(start + (i / 4) * (end - start))}
+                  </small>
+                ))}
+              </div>
+              <div className="player">
+                <button
+                  className="play"
+                  disabled={last < 1}
+                  aria-label={playing ? "توقف" : "بازپخش"}
+                  onClick={() => {
+                    if (!playing && cursor >= last) select(0);
+                    play(!playing);
+                  }}
+                >
+                  {playing ? <Pause /> : <Play />}
+                </button>
+                <div>
+                  <b>
+                    {history
+                      ? "بازپخش " + clock(reading!.ts)
+                      : "بازپخش تاریخچه"}
+                  </b>
+                  <span>
+                    {history
+                      ? statusText(reading) + " · " + num(reading?.t, 2) + "°C"
+                      : "روی نمودار زمان را انتخاب کنید"}
+                  </span>
+                </div>
+                <input
+                  aria-label="زمان بازپخش"
+                  type="range"
+                  dir="ltr"
+                  min={0}
+                  max={Math.max(0, last)}
+                  value={cursor}
+                  onChange={(e) => rewind(Number(e.target.value))}
+                />
+                <button
+                  className={"backNow" + (history ? "" : " current")}
+                  onClick={() => rewind(null)}
+                >
+                  <Radio />
+                  {dev.url && !p ? "فعلی" : "اکنون"}
+                </button>
+              </div>
+            </>
+          ) : (
+            <div className="blank">
+              <History />
+              داده‌ای برای بازپخش ثبت نشده است.
+            </div>
+          )}
+        </section>
+      </div>
     </div>
   );
 }

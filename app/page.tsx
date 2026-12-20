@@ -231,7 +231,7 @@ function Editor({
 export default function Page() {
   const [now, tick] = useState(0),
     [end, setEnd] = useState(0),
-    [page, go] = useState(0),
+    [page, go] = useState(2),
     [list, update] = useState<Device[]>(devices),
     [selected, select] = useState("FR-001");
   const [feeds, setFeeds] = useState<Record<string, Feed>>({}),
@@ -240,7 +240,7 @@ export default function Page() {
     [edit, setEdit] = useState<Device>(),
     [query, search] = useState(""),
     [filter, setFilter] = useState("all");
-  const [dark, theme] = useState(false),
+  const [dark, theme] = useState(true),
     [menu, toggle] = useState(false),
     [collapse, fold] = useState(false),
     [busy, spin] = useState(false),
@@ -270,7 +270,7 @@ export default function Page() {
     setFilter("all");
     window.scrollTo(0, 0);
   };
-  const choose = (d: Device, n = 0) => {
+  const choose = (d: Device, n = 2) => {
     select(d.id);
     navigate(n);
   };
@@ -284,7 +284,7 @@ export default function Page() {
       if (a) {
         update(a.list);
         select(a.selected);
-        theme(a.dark);
+        theme(a.twinTheme ?? true);
         interval(a.rate);
         rename(a.name);
         accept(a.ack);
@@ -303,7 +303,16 @@ export default function Page() {
       try {
         localStorage.setItem(
           "frost-v1",
-          JSON.stringify({ list, selected, dark, rate, name, ack, realOnly }),
+          JSON.stringify({
+            list,
+            selected,
+            dark,
+            twinTheme: dark,
+            rate,
+            name,
+            ack,
+            realOnly,
+          }),
         );
       } catch {
         notify("ذخیره در مرورگر ممکن نشد.");
@@ -566,25 +575,28 @@ export default function Page() {
         />
       )}
       <aside>
-        <button className="brand" onClick={() => navigate(0)}>
+        <button className="brand" onClick={() => navigate(2)}>
           <img src="/favicon.svg" width={44} alt="" />
           <span>
             فراست<em>FROST IoT</em>
           </span>
         </button>
         <nav>
-          {nav.map(([title, Icon], i) => (
-            <button
-              title={title}
-              key={title}
-              className={page === i ? "active" : ""}
-              onClick={() => navigate(i)}
-            >
-              <Icon />
-              <span>{title}</span>
-              {i === 3 && count > 0 && <b>{fa(count)}</b>}
-            </button>
-          ))}
+          {[2, 0, 1, 3, 4, 5, 6].map((i) => {
+            const [title, Icon] = nav[i];
+            return (
+              <button
+                title={title}
+                key={title}
+                className={page === i ? "active" : ""}
+                onClick={() => navigate(i)}
+              >
+                <Icon />
+                <span>{title}</span>
+                {i === 3 && count > 0 && <b>{fa(count)}</b>}
+              </button>
+            );
+          })}
         </nav>
         <div className="sideEnd">
           <button className="profile" onClick={() => navigate(5)}>
@@ -687,9 +699,11 @@ export default function Page() {
           {dev.url && [0, 2, 4].includes(page) && (
             <div className="panel source">
               <Database />
-              {dev.place} · {reason}{" "}
-              {last && ` · آخرین ثبت ${stamp(last.ts)}، ${num(last.t, 2)}°C`}{" "}
-              {data?.estimated && " · وضعیت کمپرسور تخمینی است"}
+              <span>
+                {dev.place} · {reason}{" "}
+                {last && ` · آخرین ثبت ${stamp(last.ts)}، ${num(last.t, 2)}°C`}{" "}
+                {data?.estimated && " · وضعیت کمپرسور تخمینی است"}
+              </span>
               {editButton(dev)}
             </div>
           )}
@@ -959,7 +973,7 @@ export default function Page() {
             <button
               className={"pick " + (d.id === dev.id ? "chosen" : "")}
               key={d.id}
-              onClick={() => choose(d, [0, 2, 4, 5].includes(page) ? page : 0)}
+              onClick={() => choose(d, [0, 2, 4, 5].includes(page) ? page : 2)}
             >
               <Refrigerator />
               <span>

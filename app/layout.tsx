@@ -1,6 +1,6 @@
 import "./globals.css";
 export const metadata = {
-  title: "فراست | پایش هوشمند تجهیزات برودتی",
+  title: "فراست | دوقلوی دیجیتال یخچال",
   description: "داشبورد فارسی پایش دما و عملکرد یخچال‌های صنعتی",
   icons: { icon: "/favicon.svg" },
   manifest: "/manifest.webmanifest",
@@ -12,3 +12,5 @@ export default function Layout({ children }: { children: React.ReactNode }) {
     </html>
   );
 }
+
+import "./twin.css";

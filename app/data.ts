@@ -88,10 +88,10 @@ export function demo(index: number, now: number): Feed {
     Math.sin(i * 1.35) * 0.13;
   const samples = Array.from({ length: 289 }, (_, i) => {
     const j = i - 288,
-      on = wave(j) > wave(j - 1);
+      on = Math.cos(j * 0.154 + index + 2.24) < 0;
     return {
       ts: ts + j * 300000,
-      t: +(base + wave(j) - wave(0)).toFixed(2),
+      t: +(base + wave(j + 14) - wave(14)).toFixed(2),
       on,
       rh: Math.round(
         68 +
