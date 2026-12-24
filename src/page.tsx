@@ -458,7 +458,7 @@ export default function Page() {
               <h1>
                 <span>{dev.name}</span>
               </h1>
-              {demo && <div className="showStamp">دمو · داده شبیه‌سازی‌شده</div>}
+              {demo && <div className="demoNote">دمو · داده شبیه‌سازی‌شده</div>}
               <div className="showMeasure" aria-live="polite">
                 {p ? (
                   <>

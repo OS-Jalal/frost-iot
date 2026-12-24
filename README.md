@@ -9,9 +9,11 @@ Frost is a digital twin of a refrigerator. It turns sensor readings into an inte
 
 The dashboard is a static site in Persian and English, built with React, TypeScript and three.js. The bot is plain PHP.
 
+**[▶ Open the live demo](https://os-jalal.github.io/frost-iot/en.html)** (simulated data)
+
 ![Overview with the 3D model](docs/overview.jpg)
 
-## Try the demo
+## Run it yourself
 
 You need Node.js 22.18 or newer. With no settings, the app runs on simulated data, so no hardware is required:
 
