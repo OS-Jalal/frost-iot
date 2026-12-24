@@ -1,0 +1,12 @@
+node_modules/
+dist/
+
+# Settings, tokens and runtime data
+.env
+.env.*
+/bot/private/config.php
+/bot/private/data/
+
+.vscode/
+.idea/
+.DS_Store

@@ -1,0 +1,850 @@
+@media screen {
+  .app.dark {
+    --bg: #070f1e;
+    --white: #101d31;
+    --line: #22344f;
+    --sub: #c0d0e7;
+    --muted: #91a7c3;
+    --pale: #10324e;
+    --blue: #43c5ff;
+    --light: #152842;
+    --green: #32dbad;
+  }
+  .dark aside,
+  .dark header {
+    background: #0b1628;
+  }
+  .dark .primary {
+    background: #1386ef;
+    border-color: #339ffb;
+    color: white;
+  }
+  .dark .primary:hover {
+    background: #0e71d0;
+  }
+  .dark .demo {
+    background: #fbb54b13;
+    border: 1px solid #fbb54b40;
+    color: #ffc676;
+  }
+  .dark nav b {
+    background: #fa57701c;
+    color: #ff768a;
+  }
+  .dark .brand em {
+    color: var(--blue);
+  }
+  .dark .viewer {
+    border-color: #284461;
+  }
+  .dark .panel {
+    box-shadow: 0 6px 26px #01081715;
+  }
+}
+.twinLayout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.02fr) minmax(0, 1.1fr);
+  gap: var(--g);
+  min-height: clamp(626px, calc(100dvh - 185px), 930px);
+  --cold: #0e94de;
+  --warm: #de7d2c;
+}
+.dark .twinLayout {
+  --cold: #44caff;
+  --warm: #ffab61;
+}
+.viewer,
+.analysis,
+.trace {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.viewer {
+  background: radial-gradient(
+    ellipse at 50% 44%,
+    #113d63 0,
+    #0a203b 45%,
+    #09182c 75%
+  );
+  color: #eaf7ff;
+  position: relative;
+  isolation: isolate;
+  --sub: #c1d6ef;
+  --muted: #9bb2cc;
+  --blue: #52caff;
+  --white: #10243e;
+  --light: #153451;
+  --line: #263f5e;
+}
+.viewer.enlarged {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  border: 0;
+  border-radius: 0;
+}
+.vtop,
+.vfoot > div,
+.modeSwitch,
+.traceTitle,
+.traceLegend,
+.traceLegend span,
+.reading > div,
+.player,
+.sensor span,
+.vfoot p {
+  display: flex;
+  align-items: center;
+}
+.vtop {
+  padding: 18px 19px 4px;
+  gap: 8px;
+  z-index: 1;
+}
+.vtop h2 {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.modeSwitch {
+  background: #04112485;
+  border: 1px solid #263d57;
+  padding: 3px;
+  border-radius: 10px;
+  gap: 2px;
+}
+.modeSwitch button {
+  font-weight: 550;
+  font-size: 0.81rem;
+  padding: 5px 12px;
+  color: #90aac8;
+  border-radius: 7px;
+  line-height: 1.55;
+}
+.modeSwitch button[aria-pressed="true"] {
+  background: #16446a;
+  color: #7ddcff;
+  box-shadow: inset 0 0 0 1px #4ccaff35;
+}
+.vtop .icon {
+  width: 30px;
+}
+.viewport {
+  flex: 1;
+  min-height: 425px;
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  direction: ltr;
+}
+.viewport:before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(#569bdf4a 0.9px, transparent 1px);
+  background-size: 18px 18px;
+  mask-image: linear-gradient(transparent, #0006 30%, #0007 70%, transparent);
+}
+.gpu,
+.gpu canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+}
+.gpu canvas:active {
+  cursor: grabbing;
+}
+.gpu {
+  mask-image: linear-gradient(#000 0%, #000 92%, transparent);
+}
+.diagram {
+  position: absolute;
+  height: 92%;
+  width: 80%;
+  max-width: 90%;
+  pointer-events: none;
+}
+.coolFlow {
+  animation: flow 1.6s linear infinite;
+}
+.spinning {
+  animation: spin 2.5s linear infinite;
+}
+@keyframes flow {
+  to {
+    stroke-dashoffset: -112;
+  }
+}
+.wait3d {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  color: #90b3d3;
+}
+.sensor {
+  position: absolute;
+  direction: rtl;
+  border-radius: 11px;
+  border: 1px solid #3584ad85;
+  background: linear-gradient(115deg, #102c48ed, #08192fee);
+  box-shadow: 0 3px 20px #0001;
+  padding: 8px 12px;
+  pointer-events: none;
+  min-width: 98px;
+  color: #5ad8ff;
+}
+.sensor span {
+  font-size: 0.77rem;
+  gap: 6px;
+  color: #c5ddf6;
+}
+.sensor svg {
+  width: 16px;
+  height: 16px;
+  color: #64d4ff;
+}
+.sensor strong {
+  display: block;
+  font-size: 1.52rem;
+  line-height: 1.38;
+  text-align: center;
+  margin-top: 3px;
+}
+.sensor small {
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+.sensor.temperature {
+  left: 4%;
+  top: 19%;
+}
+.sensor.compressor {
+  right: 4%;
+  bottom: 21%;
+  color: #43e4b7;
+}
+.sensor.compressor strong {
+  font-size: 1.14rem;
+}
+.compressor svg {
+  color: #43e4b7;
+}
+.sensor:after,
+.sensor:before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 100%;
+  width: clamp(25px, 3vw, 60px);
+  height: 1px;
+  background: currentColor;
+}
+.sensor:before {
+  height: 7px;
+  width: 7px;
+  border-radius: 50%;
+  left: calc(100% + clamp(25px, 3vw, 60px));
+  transform: translate(-50%, -40%);
+  box-shadow:
+    0 0 0 4px #6dd9ff3d,
+    0 0 9px currentColor;
+}
+.sensor.compressor:after {
+  right: 100%;
+  left: auto;
+}
+.sensor.compressor:before {
+  right: calc(100% + clamp(25px, 3vw, 60px));
+  left: auto;
+  transform: translate(50%, -40%);
+}
+.sensor[data-off="true"] {
+  color: #a0b8d5;
+}
+.sensor[data-warn="true"] {
+  color: #ff8467;
+}
+.zoomers {
+  position: absolute;
+  left: 4%;
+  bottom: 4%;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  display: grid;
+  background: #0d2039df;
+  padding: 2px;
+}
+.zoomers button {
+  width: 34px;
+  height: 34px;
+}
+.zoomers svg {
+  width: 18px;
+}
+.vfoot {
+  text-align: center;
+  padding: 11px 16px 16px;
+}
+.vfoot > div,
+.vfoot p {
+  justify-content: center;
+  gap: 10px;
+}
+.vfoot p {
+  color: #8faac8;
+  font-size: 0.8rem;
+  margin-top: 11px;
+  line-height: 1.7;
+}
+.vfoot p svg {
+  width: 17px;
+}
+.vfoot .secondary {
+  background: #102944;
+  border-color: #2b4664;
+  color: #cce3fe;
+  min-width: 131px;
+}
+.vfoot .secondary:first-child {
+  color: #79dafa;
+  border-color: #2b749d;
+  background: #0f3753;
+}
+.vfoot .secondary:hover {
+  background: #185580;
+}
+.analysis {
+  gap: var(--g);
+}
+.readings {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(11px, 1vw, 18px);
+}
+.reading {
+  position: relative;
+  display: grid;
+  padding: 16px 19px;
+  gap: 3px;
+  align-content: center;
+  min-height: clamp(120px, 14.4vh, 166px);
+}
+.reading > div {
+  color: var(--sub);
+  font-weight: 550;
+  font-size: 0.9rem;
+  gap: 9px;
+}
+.reading i {
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  width: 32px;
+  height: 32px;
+  color: var(--accent);
+}
+.reading i svg {
+  width: 18px;
+  height: 18px;
+  stroke-width: 2;
+}
+.reading b {
+  font-size: 1.52rem;
+  line-height: 1.5;
+  font-weight: 750;
+  margin-top: 2px;
+}
+.reading small {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.reading.cyan {
+  --accent: #39bcff;
+}
+.reading.mint {
+  --accent: #25cba6;
+}
+.reading.lilac {
+  --accent: #a889ff;
+}
+.reading.amber {
+  --accent: #ffa65d;
+}
+.trace {
+  flex: 1;
+  padding: 18px 21px 0;
+  min-height: 333px;
+}
+.traceTitle {
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.traceTitle h2,
+.vtop h2 {
+  font-size: 1.02rem;
+}
+.traceTitle .modeSwitch {
+  background: var(--bg);
+  border-color: var(--line);
+}
+.traceTitle .modeSwitch button {
+  padding: 4px 10px;
+  color: var(--muted);
+}
+.traceTitle .modeSwitch button[aria-pressed="true"] {
+  color: var(--blue);
+  background: var(--pale);
+}
+.traceLegend {
+  margin-top: 11px;
+  gap: 18px;
+  color: var(--sub);
+  font-size: 0.8rem;
+}
+.traceLegend span {
+  gap: 6px;
+}
+.traceLegend span:before {
+  content: "";
+  width: 13px;
+  border-radius: 4px;
+  height: 3px;
+  background: var(--cold);
+}
+.traceLegend span:nth-child(2):before {
+  background: var(--warm);
+}
+.traceLegend span:nth-child(3):before,
+.stripes {
+  background: repeating-linear-gradient(
+    45deg,
+    #859bb055 0 3px,
+    #809ab21c 3px 6px
+  );
+}
+.historyPlot {
+  position: relative;
+  margin: 22px 15px 64px 34px;
+  flex: 1;
+  min-height: 105px;
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+}
+.historyPlot svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.hline {
+  position: absolute;
+  border-top: 1px dashed var(--line);
+  left: 0;
+  right: 0;
+}
+.hline b,
+.historyPlot small {
+  position: absolute;
+  color: var(--muted);
+  font-size: 0.77rem;
+  font-weight: 450;
+}
+.hline b {
+  right: calc(100% + 10px);
+  transform: translateY(-50%);
+}
+.historyPlot small {
+  top: calc(100% + 28px);
+  transform: translateX(-50%);
+}
+.stripes {
+  position: absolute;
+  top: calc(100% + 13px);
+  width: 100%;
+  height: 7px;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.stripes i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+.point,
+.scrub {
+  position: absolute;
+  pointer-events: none;
+}
+.point {
+  height: 10px;
+  width: 10px;
+  background: var(--cold);
+  border: 2px solid white;
+  box-shadow: 0 0 0 5px #33caff35;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+}
+.scrub {
+  height: calc(100% + 21px);
+  border-left: 1px dashed #7acffd9c;
+}
+.player {
+  border-top: 1px solid var(--line);
+  min-height: 75px;
+  gap: 11px;
+}
+.player b,
+.player span {
+  display: block;
+  font-size: 0.86rem;
+  white-space: nowrap;
+}
+.player span {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.player input {
+  padding: 0;
+  min-width: 36px;
+  width: 100%;
+  height: 4px;
+  flex: 1;
+  accent-color: var(--cold);
+  cursor: pointer;
+}
+.play {
+  height: 35px;
+  width: 35px;
+  color: var(--blue);
+  background: var(--pale);
+  border-radius: 50%;
+  flex: none;
+}
+.play svg {
+  width: 16px;
+  fill: currentColor;
+}
+.backNow {
+  font-size: 0.8rem;
+  color: var(--sub);
+  gap: 5px;
+}
+.backNow svg {
+  width: 17px;
+}
+.backNow.current {
+  color: var(--green);
+}
+@media (max-width: 1190px) {
+  .twinLayout {
+    grid-template-columns: 0.94fr 1.06fr;
+  }
+  .reading {
+    padding: 13px;
+    gap: 3px;
+  }
+  .reading > div {
+    font-size: 0.83rem;
+    gap: 6px;
+  }
+  .vtop {
+    padding: 12px 12px 3px;
+    gap: 5px;
+  }
+  .vtop h2,
+  .traceTitle h2 {
+    font-size: 0.94rem;
+  }
+  .modeSwitch button,
+  .traceTitle .modeSwitch button {
+    padding: 4px 8px;
+  }
+  .trace {
+    padding: 16px 14px 0;
+  }
+  .sensor {
+    min-width: 82px;
+    padding: 7px;
+  }
+  .sensor.temperature {
+    left: 3%;
+  }
+  .sensor.compressor {
+    right: 3%;
+  }
+  .sensor strong {
+    font-size: 1.22rem;
+  }
+  .sensor span {
+    font-size: 0.73rem;
+  }
+}
+@media (max-width: 850px) {
+  .twinLayout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .viewer {
+    height: 640px;
+  }
+  .viewer.enlarged {
+    height: 100dvh;
+  }
+  .viewport {
+    min-height: 0;
+  }
+  .reading {
+    padding: 16px 20px;
+  }
+  .reading > div {
+    font-size: 0.92rem;
+  }
+  .trace {
+    min-height: 377px;
+  }
+  .sensor.temperature {
+    left: 10%;
+  }
+  .sensor.compressor {
+    right: 10%;
+  }
+}
+@media (max-width: 550px) {
+  .viewer {
+    height: clamp(484px, 65svh, 575px);
+  }
+  .sensor.temperature {
+    left: 3%;
+    top: 15%;
+  }
+  .sensor.compressor {
+    right: 3%;
+    bottom: 20%;
+  }
+  .sensor {
+    padding: 6px 7px;
+    min-width: 74px;
+  }
+  .sensor span {
+    font-size: 0.7rem;
+    gap: 3px;
+  }
+  .sensor span svg {
+    width: 14px;
+  }
+  .sensor strong {
+    font-size: 1.14rem;
+  }
+  .sensor.compressor strong {
+    font-size: 1rem;
+  }
+  .vtop h2 {
+    font-size: 0.91rem;
+    gap: 5px;
+  }
+  .vtop {
+    gap: 4px;
+  }
+  .vtop .icon {
+    width: 26px;
+  }
+  .modeSwitch button {
+    font-size: 0.74rem;
+    padding: 4px 7px;
+  }
+  .vtop svg {
+    width: 18px;
+  }
+  .vfoot {
+    padding: 5px 8px 13px;
+  }
+  .vfoot .secondary {
+    min-width: 0;
+    padding: 0 14px;
+  }
+  .vfoot p {
+    font-size: 0.73rem;
+    gap: 5px;
+    margin-top: 8px;
+  }
+  .reading {
+    padding: 12px;
+    min-height: 118px;
+  }
+  .reading > div {
+    font-size: 0.8rem;
+  }
+  .reading i {
+    width: 26px;
+    height: 26px;
+  }
+  .reading i svg {
+    width: 16px;
+  }
+  .reading b {
+    font-size: 1.28rem;
+  }
+  .reading small {
+    font-size: 0.74rem;
+  }
+  .trace {
+    min-height: 340px;
+  }
+  .traceTitle .modeSwitch button {
+    padding: 4px 6px;
+  }
+  .traceTitle h2 {
+    font-size: 0.9rem;
+  }
+  .traceTitle h2 svg {
+    display: none;
+  }
+  .player {
+    gap: 8px;
+    min-height: 67px;
+  }
+  .player span {
+    font-size: 0.69rem;
+  }
+  .player b {
+    font-size: 0.79rem;
+  }
+}
+@media (max-height: 490px) and (orientation: landscape) {
+  .enlarged .vfoot p {
+    display: none;
+  }
+  .enlarged .vfoot {
+    padding: 2px;
+  }
+  .enlarged .viewport {
+    min-height: 0;
+  }
+}
+.persp .sensor:after,
+.persp .sensor:before,
+.ortho .pointers {
+  display: none;
+}
+.persp .sensor.temperature {
+  left: auto;
+  right: 4%;
+}
+.persp .sensor.compressor {
+  right: auto;
+  left: 4%;
+  bottom: 23%;
+}
+.persp .zoomers {
+  left: auto;
+  right: 4%;
+  bottom: 4%;
+}
+.zoomers button[aria-pressed="true"] {
+  color: #44dcfb;
+  background: #1a4466;
+}
+.viewport .pointers {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: visible;
+}
+.pointers g {
+  color: #55dbff;
+  fill: currentColor;
+}
+.pointers path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.15;
+  opacity: 0.86;
+}
+.pointers g:nth-child(2) {
+  color: #5ceac4;
+}
+.pointers g:nth-child(4) {
+  color: #ffad6e;
+}
+.partsTag,
+.replayTime {
+  position: absolute;
+  border: 1px solid #65b5ff5c;
+  color: #b1e7ff;
+  padding: 4px 8px;
+  background: #0a1e35e8;
+  border-radius: 8px;
+  font-size: 0.81rem;
+  pointer-events: none;
+}
+.evaporator {
+  left: 4%;
+  top: 19%;
+}
+.coolant {
+  right: 4%;
+  top: 52%;
+  color: #ffb88d;
+  border-color: #ffaa514d;
+}
+.replayTime {
+  top: 2%;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  direction: rtl;
+}
+.replayTime svg {
+  width: 15px;
+  height: 15px;
+}
+.source {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+.source span {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 550px) {
+  .persp .sensor.temperature {
+    right: 2%;
+    top: 16%;
+  }
+  .persp .sensor.compressor {
+    left: 2%;
+    bottom: 19%;
+  }
+  .persp .zoomers {
+    right: 2%;
+    bottom: 2%;
+  }
+  .zoomers button {
+    width: 30px;
+    height: 30px;
+  }
+  .zoomers svg {
+    width: 15px;
+  }
+  .partsTag {
+    font-size: 0.72rem;
+  }
+  .evaporator {
+    left: 2%;
+  }
+  .coolant {
+    right: 2%;
+  }
+}

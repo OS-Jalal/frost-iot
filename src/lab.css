@@ -1,0 +1,736 @@
+.app {
+  --faint: color-mix(in srgb, var(--blue) 8%, var(--white));
+}
+.app nav button:nth-child(6) {
+  margin-top: 0;
+}
+.app nav button:nth-child(6):before {
+  display: none;
+}
+.app nav button:nth-child(8) {
+  margin-top: 18px;
+  border-top: 1px solid var(--line);
+}
+.installBtn {
+  font-size: 0.87rem;
+  gap: 10px;
+  color: var(--sub);
+  padding: 11px 12px;
+}
+.installBtn:hover {
+  color: var(--blue);
+}
+.installBtn svg {
+  width: 18px;
+}
+.collapsed .installBtn span {
+  display: none;
+}
+.sideEnd .installBtn {
+  margin-bottom: 9px;
+}
+.installGuide {
+  max-width: 385px;
+}
+.installGuide p {
+  margin: 18px 0;
+}
+.liveLine,
+.wireState,
+.wireStamp,
+.wireTimer,
+.inlineControls,
+.footnote,
+.toggles,
+.execRow,
+.daySummary,
+.blocks,
+.detailChart > .panelTitle {
+  display: flex;
+  align-items: center;
+}
+.liveLine {
+  padding: 10px 18px;
+  gap: 22px;
+  border-radius: 13px;
+  font-size: 0.86rem;
+}
+.wireState {
+  gap: 11px;
+  flex: 1;
+}
+.wireState > svg {
+  color: #ff9565;
+}
+.wireState b {
+  font-size: 0.93rem;
+  color: #fc8c61;
+}
+.fresh .wireState b,
+.fresh .wireState svg {
+  color: var(--green);
+}
+.wireState small,
+.wireStamp span,
+.wireTimer {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.wireState small {
+  display: block;
+}
+.wireStamp {
+  color: var(--sub);
+  font-size: 0.86rem;
+  gap: 8px;
+}
+.wireStamp i {
+  height: 7px;
+  width: 7px;
+  border-radius: 50%;
+  background: var(--green);
+  box-shadow: 0 0 0 4px #2dd4bf15;
+}
+.wireStamp i.down {
+  background: #ff8069;
+}
+button.wireStamp {
+  border-inline: 1px solid var(--line);
+  padding-inline: 19px 12px;
+  gap: 9px;
+}
+button.wireStamp:hover {
+  color: var(--blue);
+}
+.wireTimer {
+  gap: 5px;
+  min-width: 76px;
+}
+.wireTimer svg,
+.wireStamp svg {
+  width: 17px;
+}
+.traceLegend small {
+  margin-right: auto;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.deck {
+  padding: 21px 23px;
+}
+.deck h2 {
+  font-size: 1.04rem;
+}
+.deck a {
+  color: var(--blue);
+  text-decoration: none;
+  font-size: 0.88rem;
+}
+.deck a:hover {
+  text-decoration: underline;
+}
+.deck p,
+.deck small,
+.deck .footnote {
+  color: var(--muted);
+  font-size: 0.84rem;
+  line-height: 1.9;
+}
+.deck p {
+  margin: 10px 0 0;
+}
+.deck p[role="alert"] {
+  color: #ff7855;
+}
+.footnote {
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+.inlineControls {
+  gap: 6px;
+}
+.inlineControls .icon {
+  width: 32px;
+  height: 32px;
+}
+.inlineControls svg {
+  width: 18px;
+}
+.probeList,
+.summaryBox,
+.analysisPair {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 15px;
+  margin-top: 18px;
+}
+.probe {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  border: 1px solid var(--line);
+  background: var(--light);
+  border-radius: 13px;
+  padding: 15px;
+  gap: 10px;
+  font-size: 0.89rem;
+}
+.probe strong {
+  font-size: 1.2rem;
+  text-align: right;
+}
+.probe .badge {
+  justify-self: end;
+}
+.daySummary {
+  gap: 24px;
+  padding-top: 17px;
+}
+.daily,
+.dial {
+  display: grid;
+}
+.daily {
+  gap: 1px;
+  font-size: 0.9rem;
+}
+.daily small {
+  margin-bottom: 6px;
+}
+.dial {
+  text-align: center;
+}
+.dial svg {
+  width: 184px;
+  height: 112px;
+}
+.dial b {
+  font-size: 1.38rem;
+}
+.hourPlot {
+  position: relative;
+  margin-left: 44px;
+  flex: 1;
+  height: 160px;
+  touch-action: none;
+}
+.hourPlot svg {
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+}
+.hourPlot > b {
+  position: absolute;
+  font-weight: 450;
+  color: var(--muted);
+  font-size: 0.78rem;
+  transform: translateY(-50%);
+  right: calc(100% + 8px);
+}
+.blocks {
+  margin: 18px 0 36px;
+  gap: 4px;
+  direction: ltr;
+}
+.blocks button {
+  position: relative;
+  height: 34px;
+  flex: 1;
+  border-radius: 6px;
+  background: var(--line);
+}
+.blocks button:hover,
+.blocks button[aria-pressed="true"],
+.windows button[aria-pressed="true"] {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+.blocks button span {
+  font-size: 0.73rem;
+  position: absolute;
+  top: calc(100% + 6px);
+  color: var(--muted);
+}
+.blocks .outside,
+.heat .error,
+.heat .crash {
+  background: #e76a65;
+}
+.blocks .inside,
+.heat .ok {
+  background: #18b899;
+}
+.blocks .missing {
+  background: repeating-linear-gradient(
+    45deg,
+    var(--line) 0 3px,
+    var(--light) 3px 6px
+  );
+}
+.detailChart > .panelTitle {
+  flex-wrap: wrap;
+}
+.detailChart h2 {
+  margin-left: auto;
+}
+.detailChart .modeSwitch {
+  background: var(--bg);
+  border-color: var(--line);
+}
+.detailChart .modeSwitch button {
+  color: var(--sub);
+}
+.detailChart .modeSwitch button[aria-pressed="true"] {
+  background: var(--pale);
+  color: var(--blue);
+}
+.summaryBox {
+  grid-template-columns: repeat(6, 1fr);
+  gap: 0;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: var(--light);
+  padding-block: 15px;
+  margin-block: 19px;
+}
+.summaryBox div {
+  display: grid;
+  gap: 3px;
+  padding-inline: 15px;
+  align-content: start;
+}
+.summaryBox div + div {
+  border-right: 1px solid var(--line);
+}
+.summaryBox span {
+  font-size: 0.83rem;
+  color: var(--sub);
+}
+.summaryBox b {
+  font-size: 1.22rem;
+}
+.summaryBox small {
+  font-size: 0.77rem;
+}
+.toggles {
+  gap: 8px 18px;
+  flex-wrap: wrap;
+  margin: 11px 0;
+}
+.toggles button {
+  font-size: 0.83rem;
+  color: var(--sub);
+}
+.toggles i {
+  width: 15px;
+  height: 4px;
+  border-radius: 2px;
+}
+.toggles button[aria-pressed="false"] {
+  opacity: 0.5;
+  text-decoration: line-through;
+}
+.sawPlot {
+  display: block;
+  width: 100%;
+  height: clamp(280px, 38vh, 450px);
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+.analysisPair {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--g);
+  margin: 0;
+}
+.formula {
+  color: var(--blue);
+  font:
+    500 0.9rem/1.7 Consolas,
+    monospace;
+  text-align: center;
+  padding: 11px;
+  background: var(--light);
+  border-radius: 8px;
+  margin: 12px 0;
+  overflow-wrap: anywhere;
+}
+.waveform {
+  height: 47px;
+  width: 100%;
+}
+.deltas {
+  height: 185px;
+  display: flex;
+  margin-top: 14px;
+  position: relative;
+  border-block: 1px dashed var(--line);
+}
+.deltas:before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  height: 1px;
+  left: 0;
+  right: 0;
+  background: var(--line);
+}
+.deltas button {
+  position: relative;
+  flex: 1;
+  height: 100%;
+}
+.deltas button:hover {
+  background: var(--pale);
+}
+.deltas button i {
+  position: absolute;
+  width: 90%;
+  background: var(--blue);
+  min-width: 1px;
+}
+.windows {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(74px, 1fr));
+  gap: 9px;
+  margin-top: 18px;
+}
+.windows button {
+  display: grid;
+  gap: 0;
+  padding: 7px;
+  border-radius: 9px;
+  background: #1acc9c18;
+  color: var(--green);
+  font-weight: 550;
+  font-size: 0.85rem;
+}
+.windows .outside {
+  background: #ff716018;
+  color: #dc5d4f;
+}
+.dark .windows .outside {
+  color: #ff9986;
+}
+.windows .below {
+  background: #33afff18;
+  color: var(--blue);
+}
+.heat {
+  display: grid;
+  gap: 3px;
+  margin: 5px 0 12px;
+}
+.heat > div {
+  display: grid;
+  gap: 3px;
+  text-align: center;
+}
+.heat small {
+  font-size: 0.76rem;
+}
+.heat button {
+  height: 16px;
+  border-radius: 4px;
+  background: var(--line);
+}
+.heat .ok {
+  background: #1cb897;
+}
+.heat .warn {
+  background: #f6b124;
+}
+.heat .error,
+.heat .crash {
+  background: #ed706d;
+}
+.heat button:not(:disabled):hover,
+.heat button[aria-pressed="true"] {
+  outline: 2px solid var(--ink);
+}
+.execRow {
+  gap: 12px;
+  justify-content: space-between;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.88rem;
+}
+.execRow b {
+  font-weight: 550;
+}
+.execRow meter {
+  max-width: 40%;
+  flex: 1;
+}
+.execRow bdi {
+  direction: ltr;
+  color: var(--blue);
+}
+@media (min-width: 851px) {
+  .liveLine + .twinLayout {
+    min-height: clamp(595px, calc(100dvh - 272px), 910px);
+  }
+  .liveLine + .twinLayout .reading {
+    min-height: clamp(114px, 13vh, 148px);
+    padding-block: 12px;
+  }
+  .liveLine + .twinLayout .trace {
+    min-height: 308px;
+  }
+}
+@media (max-height: 870px) and (min-width: 1001px) {
+  .app .brand {
+    height: 78px;
+  }
+  .app nav {
+    gap: 4px;
+    padding-block: 4px;
+  }
+  .app nav button {
+    height: 43px;
+  }
+  .app nav button:nth-child(8) {
+    margin-top: 9px;
+  }
+  .app header {
+    height: 62px;
+  }
+  .app main {
+    padding-block: 17px;
+    row-gap: 14px;
+  }
+  .app .reading {
+    padding: 11px 16px;
+  }
+  .app .viewer:not(.enlarged) .viewport {
+    min-height: 378px;
+  }
+  .app .vtop {
+    padding-top: 12px;
+  }
+  .app .vfoot {
+    padding-bottom: 10px;
+  }
+  .app .liveLine + .twinLayout {
+    min-height: 565px;
+  }
+}
+@media (max-width: 1210px) {
+  .summaryBox {
+    grid-template-columns: repeat(3, 1fr);
+    row-gap: 14px;
+  }
+  .summaryBox div:nth-child(4) {
+    border: none;
+  }
+  .probe {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+  .liveLine {
+    gap: 12px;
+  }
+  .wireTimer {
+    display: none;
+  }
+  .deck {
+    padding: 18px;
+  }
+  .daySummary {
+    gap: 14px;
+  }
+  .dial svg {
+    width: 152px;
+  }
+}
+@media (max-width: 850px) {
+  .analysisPair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .daySummary {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 20px;
+  }
+  .hourPlot {
+    flex-basis: 80%;
+  }
+  .liveLine {
+    padding: 10px 13px;
+  }
+  .wireStamp:not(button) {
+    display: none;
+  }
+  .probeList {
+    gap: 9px;
+  }
+  .probe {
+    padding: 12px;
+  }
+  .deck .panelTitle {
+    flex-wrap: wrap;
+  }
+  .traceLegend small {
+    font-size: 0.73rem;
+  }
+}
+@media (max-width: 610px) {
+  .liveLine {
+    gap: 5px;
+  }
+  .wireState {
+    gap: 7px;
+  }
+  .wireState b,
+  .wireStamp,
+  .wireState small {
+    font-size: 0.74rem;
+  }
+  .wireState small {
+    font-size: 0.7rem;
+  }
+  .wireState > svg {
+    display: none;
+  }
+  .liveLine button.wireStamp {
+    border: none;
+    padding: 0;
+    gap: 5px;
+    font-size: 0.72rem;
+  }
+  .liveLine button.wireStamp svg {
+    width: 14px;
+  }
+  .liveLine > .icon {
+    display: none;
+  }
+  .probeList {
+    grid-template-columns: 1fr;
+  }
+  .probe {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 4px;
+  }
+  .summaryBox {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding-block: 12px;
+  }
+  .summaryBox div:nth-child(odd) {
+    border: none;
+  }
+  .summaryBox div:nth-child(even) {
+    border-right: 1px solid var(--line);
+  }
+  .summaryBox div {
+    padding: 0 10px;
+  }
+  .summaryBox b {
+    font-size: 1.08rem;
+  }
+  .detailChart .modeSwitch {
+    order: 3;
+    flex: 1 0 100%;
+  }
+  .detailChart .modeSwitch button {
+    flex: 1;
+  }
+  .deck h2 {
+    font-size: 0.92rem;
+  }
+  .deck {
+    padding: 14px;
+  }
+  .deck small,
+  .deck p,
+  .deck .footnote {
+    font-size: 0.78rem;
+  }
+  .toggles {
+    gap: 8px 12px;
+  }
+  .toggles button {
+    font-size: 0.78rem;
+  }
+  .blocks {
+    gap: 3px;
+  }
+  .blocks button {
+    border-radius: 3px;
+    height: 26px;
+  }
+  .blocks button span {
+    font-size: 0.64rem;
+  }
+  .blocks button:first-child span {
+    left: 0;
+  }
+  .dial svg {
+    width: 145px;
+  }
+  .inlineControls button {
+    width: auto;
+  }
+  .analysisPair .panelTitle h2 {
+    font-size: 0.84rem;
+  }
+  .app .vfoot p {
+    font-size: 0.7rem;
+  }
+}
+@media print {
+  .installBtn,
+  .liveLine,
+  .inlineControls {
+    display: none;
+  }
+  .deck {
+    break-inside: avoid;
+  }
+  .detailChart > .panelTitle {
+    display: flex;
+  }
+  .twinLayout {
+    display: none;
+  }
+}
+.runBar {
+  height: 20px;
+  position: relative;
+  overflow: hidden;
+  border-radius: 6px;
+  background: repeating-linear-gradient(
+    45deg,
+    var(--light) 0 4px,
+    var(--line) 4px 8px
+  );
+}
+.runBar i {
+  position: absolute;
+  height: 100%;
+}
+.cycles .summaryBox b {
+  font-size: 1.04rem;
+}
+@media print {
+  .cycles .summaryBox {
+    grid-template-columns: repeat(6, 1fr);
+  }
+  .cycles .summaryBox b {
+    font-size: 0.84rem;
+  }
+  .cycles .summaryBox div {
+    padding-inline: 7px;
+  }
+  .cycles .summaryBox span {
+    font-size: 0.7rem;
+  }
+  .cycles .summaryBox {
+    margin-block: 8px;
+  }
+  .cycles .footnote {
+    font-size: 0.73rem;
+  }
+}
