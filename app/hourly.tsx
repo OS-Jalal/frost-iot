@@ -1,15 +1,18 @@
 import { type Point, type Device, stats, hour, num, fa, clock } from "./data";
+import { consumption, type PowerRow } from "./fridge";
 import { Table2 } from "lucide-react";
 export function Hourly({
   points,
   end,
   dev,
   range,
+  power,
 }: {
   points: Point[];
   end: number;
   dev: Device;
   range: number;
+  power: PowerRow[];
 }) {
   return (
     <section className="panel devices">
@@ -30,6 +33,8 @@ export function Hourly({
                 "میانگین °C",
                 "بیشینه °C",
                 "کارکرد کمپرسور",
+                "مصرف (kWh)",
+                "پوشش برق",
                 "وضعیت دما",
               ].map((v) => (
                 <th key={v}>{v}</th>
@@ -46,12 +51,8 @@ export function Hourly({
                   (p.ts > from || (i === range - 1 && p.ts === from)),
               );
               const st = stats(group, to);
-              const prior = points.filter((p) => p.ts <= from).at(-1);
-              const lead =
-                prior && from - prior.ts < 300000 && group[0]?.ts !== from
-                  ? [{ ...prior, ts: from }]
-                  : [];
-              const duty = stats([...lead, ...group], to).duty;
+              const duty = st.duty,
+                energy = consumption(power, from, to);
               const warn = group.some(
                 (p) => p.t > dev.high || (dev.low != null && p.t < dev.low),
               );
@@ -67,6 +68,8 @@ export function Hourly({
                     </td>
                   ))}
                   <td>{duty == null ? "—" : num(duty, 0) + "٪"}</td>
+                  <td>{num(energy.kwh, 4)}</td>
+                  <td>{num((energy.ms / hour) * 100, 0)}٪</td>
                   <td>
                     <span
                       className={

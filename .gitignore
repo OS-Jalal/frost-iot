@@ -43,3 +43,9 @@ yarn-error.log*
 
 # OS metadata
 .DS_Store
+
+bale-php/*.sqlite*
+bale-php/*.json*
+bale-php/*.lock
+bale-php/token.txt
+**/__pycache__/

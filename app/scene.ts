@@ -10,6 +10,7 @@ export type MachineState = {
   hot: boolean;
   parts: boolean;
   scan: boolean;
+  tone: string;
   stale?: boolean;
 };
 export function createScene(
@@ -171,20 +172,20 @@ export function createScene(
   let lastText = "";
   function drawText() {
     const { reading, hot, stale } = state.current;
-    const str = reading ? reading.t.toFixed(1) + " °C" : "— °C";
+    const str = reading ? reading.t.toFixed(2) + " °C" : "— °C";
     if (lastText === str + hot + stale) return;
     lastText = str + hot + stale;
     const c = dc.getContext("2d")!;
     c.fillStyle = "#061525";
     c.fillRect(0, 0, 512, 180);
-    c.font = stale ? "bold 94px Arial" : "bold 112px Arial";
+    c.font = stale ? "bold 94px Arial" : "bold 99px Arial";
     c.textAlign = "center";
     c.fillStyle = hot ? "#ff9867" : "#79f8ff";
     c.fillText(str, 256, stale ? 100 : 132);
     if (stale) {
       c.font = "bold 44px Arial";
       c.fillStyle = "#ffba59";
-      c.fillText("LAST", 256, 157);
+      c.fillText(reading ? "REPLAY" : "OFFLINE", 256, 157);
     }
     tex.needsUpdate = true;
   }
@@ -323,7 +324,7 @@ export function createScene(
   }
   const glowMat = new T.MeshBasicMaterial({
     transparent: true,
-    opacity: 0.22,
+    opacity: 0.39,
     depthWrite: false,
     side: T.DoubleSide,
   });
@@ -572,16 +573,16 @@ export function createScene(
     previous = now;
     t += dt;
     const { open, reading, flat, hot, scan, stale, parts } = state.current;
-    load.visible = !parts && !scan;
+    load.visible = !parts && !(scan && reading);
     region.visible = sheet.visible = scan && !!reading;
     sheet.position.y = 0.17 + 1.145 * Math.sin(t * 1.52);
-    const tone = stale ? 0xffab45 : hot ? 0xff5e48 : 0x13caff;
+    const tone = state.current.tone;
     glowMat.color.set(tone);
     scanMat.color.set(tone);
     indicator.color.set(
       !reading ? 0x68788a : stale ? 0xffbc41 : hot ? 0xff5333 : 0x30ddbc,
     );
-    glow.color.set(scan ? tone : 0x20caff);
+    glow.color.set(scan && reading ? tone : 0x20caff);
     glass.opacity = scan ? 0.06 : 0.125;
     if (flat) {
       wasFlat = true;

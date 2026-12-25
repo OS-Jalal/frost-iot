@@ -21,11 +21,10 @@ import {
   gap,
   num,
   stamp,
-  loadFeed,
   stats,
   status,
 } from "./data";
-import { type Guard, type Runs, waveform } from "./fridge";
+import { analyze, waveform } from "./fridge";
 import { sec } from "./monitor";
 
 function Span({
@@ -84,41 +83,22 @@ export function Analysis({
   dev,
 }: {
   feed?: Feed;
+
   end: number;
   dev: Device;
 }) {
-  const [hours, set] = useState(24),
-    [subset, store] = useState<Feed>(),
-    [bad, fail] = useState(false);
+  const [hours, set] = useState(24);
   const [visible, toggle] = useState(series.map(() => true)),
     [highlight, pick] = useState<number>(),
     [hover, mark] = useState<number>(),
     [size, resize] = useState(0);
   const canvas = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    let dead = false;
-    if (hours !== 24) {
-      loadFeed("/api/fridge?hours=" + hours)
-        .then((r) => {
-          if (!dead) {
-            store(r);
-            fail(false);
-          }
-        })
-        .catch(() => {
-          if (!dead) fail(true);
-        });
-    }
-    return () => {
-      dead = true;
-    };
-  }, [hours, end]);
-  const data = hours === 24 ? feed : subset,
-    g = data?.guard,
-    fit = g?.fit;
-  const to = g?.serverTime ?? end,
+  const data = feed,
+    to = end,
     from = to - hours * hour,
     rows = (data?.samples ?? []).filter((v) => v.ts >= from && v.ts <= to);
+  const g = data?.guard ? analyze(rows, dev, data.guard) : undefined,
+    fit = g?.fit;
   const s = stats(rows, to),
     recent = rows.filter((v) => v.ts > to - 1200000),
     mean = stats(recent, to).avg;
@@ -305,16 +285,14 @@ export function Analysis({
       ctx.fillText(title, x, y, cv.width / 2 - 42);
     });
     const link = document.createElement("a");
-    link.download = "FridgeGuard-" + hours + "h.png";
+    link.download = "Hiva1112-" + hours + "h.png";
     link.href = cv.toDataURL();
     link.click();
   }
-  const deltas = rows
-    .slice(1)
-    .map((b, i) => ({
-      ts: b.ts,
-      n: b.ts - rows[i].ts > gap ? null : b.t - rows[i].t,
-    }));
+  const deltas = rows.slice(1).map((b, i) => ({
+    ts: b.ts,
+    n: b.ts - rows[i].ts > gap ? null : b.t - rows[i].t,
+  }));
   const maxD = Math.max(1, ...deltas.map((v) => Math.abs(v.n ?? 0)));
   const selected = hover != null ? rows[hover] : undefined;
   return (
@@ -330,8 +308,6 @@ export function Analysis({
             value={hours}
             set={(h) => {
               if (h !== hours) {
-                store(undefined);
-                fail(false);
                 pick(undefined);
                 mark(undefined);
                 change(undefined);
@@ -344,16 +320,14 @@ export function Analysis({
             PNG
           </button>
         </div>
-        {(bad && hours !== 24) || data?.error ? (
-          <p role="alert">دریافت اطلاعات تازه ممکن نشد.</p>
-        ) : null}
+        {data?.error ? <p role="alert">دریافت اطلاعات تازه ممکن نشد.</p> : null}
         {g ? (
           <>
             <Summary
               items={[
                 [
-                  current ? "دمای فعلی" : "آخرین ثبت",
-                  num(rows.at(-1)?.t) + " °C",
+                  "دمای فعلی",
+                  num(current?.t, 2) + " °C",
                   rows.length ? stamp(rows.at(-1)!.ts) : "بدون داده",
                 ],
                 [
@@ -382,7 +356,7 @@ export function Analysis({
                   fa(g.cycles) + " بار",
                   g.duty == null
                     ? "بدون برآورد"
-                    : "کارکرد مبدأ " + num(g.duty * 100) + "٪",
+                    : "کارکرد تخمینی " + num(g.duty * 100) + "٪",
                 ],
                 [
                   "ضریب تعیین R²",
@@ -390,7 +364,7 @@ export function Analysis({
                   fit
                     ? fit.r2 < 0.5
                       ? "برازش ضعیف"
-                      : "برازش مبدأ"
+                      : "برازش دما"
                     : "بدون مدل",
                 ],
               ]}
@@ -486,12 +460,13 @@ export function Analysis({
           </>
         ) : (
           <p className="blank">
-            {bad || feed?.error ? "داده در دسترس نیست" : "در حال دریافت داده…"}
+            {feed?.error ? "داده در دسترس نیست" : "در حال دریافت داده…"}
           </p>
         )}
       </section>
+      
       {g && (
-        <>
+        <details className="extraAnalysis"><summary>جزئیات تحلیل</summary>
           <div className="analysisPair">
             <section className="panel deck">
               <h2>
@@ -604,291 +579,7 @@ export function Analysis({
             </div>
             {!g.windows.length && <p>بازه ثبت‌شده‌ای موجود نیست.</p>}
           </section>
-        </>
-      )}
-    </>
-  );
-}
-const labels: Record<string, string> = {
-  ok: "موفق",
-  error: "خطا",
-  warn: "هشدار",
-  alert: "هشدار",
-  crash: "توقف",
-  skipped: "رد شده",
-  check: "پایش",
-  report: "گزارش",
-  boot: "شروع",
-  poll: "پیام‌ها",
-  fetch: "دریافت حسگر",
-  db: "بررسی سابقه",
-  device: "اتصال دستگاه",
-  store: "ثبت دما",
-  sensors: "سلامت حسگر",
-  temp: "بررسی دما",
-  save: "ذخیره",
-  build: "ساخت گزارش",
-  send: "ارسال",
-  chart: "نمودار",
-  photo: "تصویر",
-  command: "فرمان",
-};
-const tr = (s: string) => labels[s] ?? s;
-export function Tracker({ refresh }: { refresh: number }) {
-  const [hours, set] = useState(24),
-    [d, save] = useState<Runs>(),
-    [error, fail] = useState(false),
-    [focus, select] = useState<number>();
-  useEffect(() => {
-    let dead = false;
-    async function sync() {
-      try {
-        const res = await fetch("/api/fridge?view=runs&hours=" + hours, {
-          cache: "no-store",
-        });
-        if (!res.ok) throw Error();
-        const json = (await res.json()) as Runs;
-        if (!dead) {
-          save(json);
-          fail(false);
-        }
-      } catch {
-        if (!dead) fail(true);
-      }
-    }
-    sync();
-    const id = setInterval(sync, 60000);
-    return () => {
-      dead = true;
-      clearInterval(id);
-    };
-  }, [hours, refresh]);
-  const runs = d?.runs ?? [],
-    checks = runs.filter((a) => a.job === "check"),
-    i = focus == null ? runs.length - 1 : runs.findIndex((v) => v.ts === focus),
-    r = runs[i] ?? runs.at(-1),
-    last = checks.at(-1);
-  const steps = checks.flatMap((a) => a.steps);
-  const begin = d
-    ? Math.floor((d.now + 1800000) / hour) * hour - 1800000 - (hours - 1) * hour
-    : 0;
-  return (
-    <>
-      <section className="panel deck detailChart">
-        <div className="panelTitle">
-          <h2>
-            <RadioTower />
-            وضعیت دریافت از دستگاه
-          </h2>
-          <Span
-            value={hours}
-            options={[6, 24, 48]}
-            set={(h) => {
-              if (h !== hours) {
-                save(undefined);
-                select(undefined);
-                set(h);
-              }
-            }}
-          />
-          <a
-            target="_blank"
-            rel="noreferrer"
-            href="https://fridge.aliasgharjalalieh.ir/tracker.html"
-          >
-            ردیاب مبدأ
-          </a>
-        </div>
-        {error && <p role="alert">دریافت وضعیت تازه ممکن نشد.</p>}
-        {d ? (
-          <>
-            <Summary
-              items={[
-                ["آخرین اجرا", sec(last?.ts), last ? tr(last.status) : "—"],
-                [
-                  "پوشش پایش",
-                  num(d.coverage) + "٪",
-                  fa(checks.length) + " از " + fa(d.expected),
-                ],
-                [
-                  "خطا",
-                  fa(
-                    checks.filter((c) => ["error", "crash"].includes(c.status))
-                      .length,
-                  ),
-                  "در اجرای پایش",
-                ],
-                [
-                  "میانگین زمان",
-                  num(d.avg_ms, 0) + " ms",
-                  "صدک ۹۵ · " + num(d.p95_ms, 0),
-                ],
-                ["گزارش‌ها", fa(d.reports), "در بازه انتخابی"],
-                [
-                  "آخرین زمان سنسور",
-                  sec(checks.filter((a) => a.deviceTime).at(-1)?.deviceTime),
-                  "به وقت تهران",
-                ],
-              ]}
-            />
-            <div className="scroll">
-              <div
-                className="heat"
-                dir="ltr"
-                style={{
-                  gridTemplateColumns: "repeat(" + hours + ",minmax(28px,1fr))",
-                }}
-              >
-                {Array.from({ length: hours }, (_, k) => {
-                  const t = begin + k * hour;
-                  return (
-                    <div key={k}>
-                      <small>{clock(t).slice(0, 2)}</small>
-                      {Array.from({ length: 12 }, (_, q) => {
-                        const a = checks.find(
-                          (c) =>
-                            c.ts >= t + q * 300000 &&
-                            c.ts < t + (q + 1) * 300000,
-                        );
-                        return (
-                          <button
-                            key={q}
-                            aria-pressed={a != null && a.ts === r?.ts}
-                            disabled={!a}
-                            className={a?.status}
-                            title={
-                              stamp(t + q * 300000) +
-                              " · " +
-                              (a ? tr(a.status) : "ثبت نشده")
-                            }
-                            onClick={() => a && select(a.ts)}
-                          />
-                        );
-                      })}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-            <p>
-              هر خانه یک نوبت پنج دقیقه‌ای است. سبز اجرای موفق، نارنجی هشدار و
-              قرمز خطاست. اجرای موفق سرور لزوماً به معنی ثبت دمای تازه نیست.
-            </p>
-          </>
-        ) : (
-          !error && <p className="blank">دریافت تاریخچه اجرا…</p>
-        )}
-      </section>
-      {r && (
-        <>
-          <div className="analysisPair">
-            <section className="panel deck">
-              <div className="panelTitle">
-                <h2>
-                  <Layers3 />
-                  {tr(r.job)} · {sec(r.ts)}
-                </h2>
-                <div className="inlineControls">
-                  <button
-                    className="secondary"
-                    disabled={i <= 0}
-                    onClick={() => select(runs[i - 1].ts)}
-                  >
-                    قبلی
-                  </button>
-                  <button
-                    className="secondary"
-                    disabled={i < 0 || i === runs.length - 1}
-                    onClick={() => select(runs[i + 1].ts)}
-                  >
-                    بعدی
-                  </button>
-                </div>
-              </div>
-              <p>
-                {stamp(r.ts)} · {tr(r.status)} · {fa(r.ms)} میلی‌ثانیه · {r.via}
-              </p>
-              {r.steps.map((a, j) => (
-                <div className="execRow" key={j}>
-                  <b>{tr(a.n)}</b>
-                  <small>{tr(a.s)}</small>
-                  <bdi>{num(a.ms, 0)} ms</bdi>
-                </div>
-              ))}
-              {!!r.events.length && <p>رویدادها · {r.events.join(" ، ")}</p>}
-            </section>
-            <section className="panel deck">
-              <h2>
-                <Timer />
-                میانگین زمان هر مرحله
-              </h2>
-              {[...new Set(steps.map((a) => a.n))].map((n) => {
-                const batch = steps.filter((a) => a.n === n),
-                  avg = batch.reduce((s, x) => s + x.ms, 0) / batch.length;
-                return (
-                  <div key={n} className="execRow">
-                    <b>{tr(n)}</b>
-                    <meter max={Math.max(1, d?.avg_ms ?? 1, avg)} value={avg} />
-                    <bdi>{num(avg)} ms</bdi>
-                  </div>
-                );
-              })}
-            </section>
-          </div>
-          <section className="panel devices">
-            <div className="panelTitle">
-              <h2>
-                <CalendarDays />
-                سوابق اجرا و رویدادها
-              </h2>
-            </div>
-            <div className="scroll log">
-              <table>
-                <thead>
-                  <tr>
-                    {[
-                      "اجرا",
-                      "عملیات",
-                      "نتیجه",
-                      "زمان دستگاه",
-                      "دما",
-                      "مدت",
-                      "رویداد",
-                    ].map((h) => (
-                      <th key={h}>{h}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {runs
-                    .slice()
-                    .reverse()
-                    .map((v) => (
-                      <tr
-                        key={v.ts + v.job}
-                        onClick={() => {
-                          select(v.ts);
-                          document
-                            .querySelector(".analysisPair")
-                            ?.scrollIntoView({ behavior: "smooth" });
-                        }}
-                      >
-                        <td>
-                          <button>{stamp(v.ts)}</button>
-                        </td>
-                        <td>{tr(v.job)}</td>
-                        <td>{tr(v.status)}</td>
-                        <td>{sec(v.deviceTime)}</td>
-                        <td>{num(v.temp)}°</td>
-                        <td dir="ltr">{fa(v.ms)} ms</td>
-                        <td>{v.events.join(" ، ") || "—"}</td>
-                      </tr>
-                    ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
-        </>
+        </details>
       )}
     </>
   );

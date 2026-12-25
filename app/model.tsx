@@ -47,7 +47,7 @@ const duration = (ms: number) => {
 };
 const statusText = (p?: Point) =>
   p?.on == null ? "نامشخص" : p.on ? "روشن" : "خاموش";
-function Schematic({ reading, open }: MachineState) {
+function Schematic({ reading, open, scan, tone }: MachineState) {
   return (
     <svg
       className="diagram"
@@ -76,7 +76,7 @@ function Schematic({ reading, open }: MachineState) {
         width="200"
         height="263"
         rx="4"
-        fill="url(#lining)"
+        fill={scan && reading ? tone : "url(#lining)"}
         stroke="#5f94b4"
       />
       <rect x="56" y="326" width="198" height="94" fill="#071624" rx="8" />
@@ -151,6 +151,7 @@ function Schematic({ reading, open }: MachineState) {
 }
 export function Viewer({
   simple = false,
+  archive,
   p,
   stale,
   dev,
@@ -160,6 +161,7 @@ export function Viewer({
   dev: Device;
   history: boolean;
   simple?: boolean;
+  archive?: Point;
   stale?: boolean;
 }) {
   const host = useRef<HTMLDivElement>(null),
@@ -173,16 +175,25 @@ export function Viewer({
     [scan, thermal] = useState(false);
   const hot = !!p && (p.t > dev.high || (dev.low != null && p.t < dev.low));
   const open = manual ?? p?.door ?? false;
-  const live = useRef<MachineState>({
-    reading: p,
-    open,
-    flat,
-    hot,
-    parts,
-    scan,
-    stale,
-  });
-  live.current = { reading: p, open, flat, hot, parts, scan, stale };
+  const sample =
+    p ?? (scan && archive ? { ts: archive.ts, t: archive.t } : undefined);
+  const lo = dev.low ?? dev.high - 6;
+  const pct = Math.min(
+    1,
+    Math.max(
+      0,
+      ((sample?.t ?? lo) - lo + (dev.high - lo) * 0.25) /
+        ((dev.high - lo) * 1.5),
+    ),
+  );
+  const tone = "hsl(" + Math.round(235 - pct * 235) + ",92%,53%)";
+  const state = { reading: sample, open, flat, hot, parts, scan, stale, tone };
+  const live = useRef<MachineState>(state);
+  live.current = state;
+  const toggleScan = () => {
+    thermal(!scan);
+    inspect(false);
+  };
   useEffect(() => {
     let dead = false;
     import("./scene")
@@ -270,6 +281,27 @@ export function Viewer({
             بارگذاری مدل…
           </div>
         ) : null}
+        {scan && (
+          <div className="thermalScale" role="status">
+            {sample ? (
+              <>
+                <b>
+                  {history || !p ? "بازپخش · " + stamp(sample.ts) : "دمای زنده"}{" "}
+                  · <bdi dir="ltr">{num(sample.t, 2)} °C</bdi>
+                </b>
+                <div dir="ltr">
+                  <i style={{ left: pct * 100 + "%" }} />
+                </div>
+                <small dir="ltr">
+                  <span>{num(lo)}°</span>
+                  <span>{num(dev.high)}°</span>
+                </small>
+              </>
+            ) : (
+              "هنوز دمای معتبری برای نمایش نداریم"
+            )}
+          </div>
+        )}
         <svg className="pointers" aria-hidden="true">
           {["temperature", "compressor", "evaporator", "coolant"].map((id) => (
             <g key={id} data-joint={id}>
@@ -288,7 +320,7 @@ export function Viewer({
         <div className="sensor temperature" data-warn={hot}>
           <span>
             <Thermometer />
-            {stale ? "آخرین دما" : "دمای کابین"}
+            {stale ? "دما در دسترس نیست" : "دمای کابین"}
           </span>
           <strong dir="ltr">
             {num(p?.t)} <small>°C</small>
@@ -297,7 +329,7 @@ export function Viewer({
         <div className="sensor compressor" data-off={!p?.on}>
           <span>
             <Fan className={p?.on ? "spinning" : ""} />
-            {dev.id === "LAB" ? "کمپرسور تخمینی" : "کمپرسور"}
+            {dev.id === "1112" ? "کمپرسور تخمینی" : "کمپرسور"}
           </span>
           <strong>{statusText(p)}</strong>
         </div>
@@ -307,14 +339,14 @@ export function Viewer({
         <div className="partsTag coolant" hidden={!parts || flat}>
           خط مبرد
         </div>
-        {!flat && (!simple || full) && (
+        {(!simple || full) && (
           <div className="zoomers">
             <button
               className="icon"
               title="نمای حرارتی بر اساس دمای کابین"
               aria-label="نمای حرارتی"
               aria-pressed={scan}
-              onClick={() => thermal(!scan)}
+              onClick={toggleScan}
             >
               <ScanLine />
             </button>
@@ -323,7 +355,11 @@ export function Viewer({
               title="نمای قطعات"
               aria-label="نمای قطعات"
               aria-pressed={parts}
-              onClick={() => inspect(!parts)}
+              disabled={flat}
+              onClick={() => {
+                inspect(!parts);
+                thermal(false);
+              }}
             >
               <Layers3 />
             </button>
@@ -358,8 +394,8 @@ export function Viewer({
               {open ? <DoorClosed /> : <DoorOpen />}
               {open ? "بستن درب" : "باز کردن درب"}
             </button>
-            {!flat && (
-              <>
+            <>
+              {!flat && (
                 <button
                   className="glass"
                   aria-pressed={parts}
@@ -372,20 +408,20 @@ export function Viewer({
                   <Layers3 />
                   قطعات
                 </button>
-                <button
-                  className="glass"
-                  disabled={!p}
-                  aria-pressed={scan}
-                  onClick={() => {
-                    thermal(!scan);
-                    inspect(false);
-                  }}
-                >
-                  <ScanLine />
-                  حرارتی
-                </button>
-              </>
-            )}
+              )}
+              <button
+                className="glass"
+
+                aria-pressed={scan}
+                onClick={() => {
+                  thermal(!scan);
+                  inspect(false);
+                }}
+              >
+                <ScanLine />
+                حرارتی
+              </button>
+            </>
             <button
               className="glass round"
               title="بازنشانی دید"
@@ -410,7 +446,7 @@ export function Viewer({
           </div>
           <p>
             {scan ? (
-              "نمایش رنگی آخرین دما بر اساس یک حسگر"
+              "رنگ کابین بر اساس یک حسگر · آبی سرد، قرمز گرم"
             ) : manual != null ? (
               "تغییر درب فقط در مدل انجام می‌شود"
             ) : parts ? (
@@ -511,7 +547,7 @@ export function TwinDetail({ dev, p, day, end, last: lastRow, guard }: Props) {
     }
   const s = stats(samples, end);
   const stale = !history && !p && !!lastRow;
-  const display = stale ? { ts: lastRow.ts, t: lastRow.t } : reading;
+  const display = reading;
   const metrics = [
     {
       title: "مدت وضعیت فعلی",
@@ -548,17 +584,19 @@ export function TwinDetail({ dev, p, day, end, last: lastRow, guard }: Props) {
       c: "amber",
     },
   ];
-  if (dev.id === "LAB") {
+  if (dev.id === "1112") {
     metrics[0] = {
       title: history
         ? "دمای بازپخش"
         : p
           ? "دمای حسگر " + (guard?.channel.toUpperCase() ?? "C")
-          : "آخرین دمای ثبت‌شده",
-      value: num(display?.t) + " °C",
+          : "دمای فعلی",
+      value: num(display?.t, 2) + " °C",
       note: display
         ? stamp(display.ts) + (stale ? " · قدیمی" : "")
-        : "بدون ثبت",
+        : lastRow
+          ? "آخرین ثبت " + stamp(lastRow.ts)
+          : "بدون ثبت",
       ico: Thermometer,
       c: "cyan",
     };
@@ -596,7 +634,13 @@ export function TwinDetail({ dev, p, day, end, last: lastRow, guard }: Props) {
   });
   return (
     <div className="twinLayout">
-      <Viewer p={display} stale={stale} history={history} dev={dev} />
+      <Viewer
+        archive={lastRow}
+        p={display}
+        stale={stale}
+        history={history}
+        dev={dev}
+      />
       <div className="analysis">
         <div className="readings">
           {metrics.map(({ title, value, note, ico: Icon, c }) => (
@@ -618,7 +662,7 @@ export function TwinDetail({ dev, p, day, end, last: lastRow, guard }: Props) {
           <div className="traceTitle">
             <h2>
               <ChartSpline />
-              {dev.id === "LAB"
+              {dev.id === "1112"
                 ? "دما و تخمین کمپرسور"
                 : "دما و عملکرد کمپرسور"}
             </h2>
@@ -791,7 +835,7 @@ export function TwinDetail({ dev, p, day, end, last: lastRow, guard }: Props) {
                   onClick={() => rewind(null)}
                 >
                   <Radio />
-                  {dev.url && !p ? "فعلی" : "اکنون"}
+                  {dev.url && !p ? "آفلاین" : "اکنون"}
                 </button>
               </div>
             </>

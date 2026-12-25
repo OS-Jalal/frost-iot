@@ -46,9 +46,6 @@ import {
   date,
   clock,
   stamp,
-  devices,
-  demo,
-  loadFeed,
   status,
   stats,
   download,
@@ -56,7 +53,9 @@ import {
 import { Hourly } from "./hourly";
 import { TwinDetail, Viewer } from "./model";
 
-import { labDevice } from "./fridge";
+import { labDevice, defaults, consumption, type Setup } from "./fridge";
+import { useHiva } from "./useHiva";
+import { Energy, Calibration, Tracker } from "./power";
 import {
   MonitorLine,
   Probes,
@@ -65,17 +64,23 @@ import {
   Events,
   CycleSummary,
 } from "./monitor";
-import { Analysis, Tracker } from "./analysis";
+import { Analysis } from "./analysis";
+const sections:Record<number,string[]> = {
+1:["مصرف برق","ساعتی"],2:["مدل سه‌بعدی","کمپرسور","مصرف برق"],
+4:["دما","کمپرسور","مصرف برق","ساعتی","رویدادها","خوانش‌ها"],
+5:["عمومی","کالیبراسیون"],7:["نمودار دما","پایش روزانه","مصرف برق"],
+8:["حسگرها","وضعیت اتصال"]
+};
 const nav = [
   ["داشبورد", LayoutDashboard],
-  ["دستگاه‌ها", Refrigerator],
+  ["مصرف برق", Zap],
   ["دوقلوی دیجیتال", Box],
   ["هشدارها", Bell],
   ["گزارش‌ها", ChartColumn],
   ["تنظیمات", Settings],
   ["راهنما", CircleHelp],
   ["تحلیل دما", ChartSpline],
-  ["ردیاب سرور", RadioTower],
+  ["سلامت دستگاه", RadioTower],
   ["نمای ساده", House],
 ] as const;
 const labels = {
@@ -127,18 +132,8 @@ function Dialog({
     </dialog>
   );
 }
-function Editor({
-  dev,
-  save,
-  remove,
-}: {
-  dev?: Device;
-  save: (d: Device) => void;
-  remove: () => void;
-}) {
+function Editor({ dev, save }: { dev: Device; save: (d: Device) => void }) {
   const [error, setError] = useState("");
-  const [confirm, ask] = useState(false);
-  const custom = !dev || !devices.some((d) => d.id === dev.id);
   return (
     <form
       className="form"
@@ -149,25 +144,10 @@ function Editor({
           place = String(f.get("place")).trim(),
           high = Number(f.get("high")),
           low = f.get("low") === "" ? null : Number(f.get("low"));
-        const url = custom ? String(f.get("url")).trim() : dev?.url;
         if (!name || !place) return setError("نام و محل نصب را وارد کنید.");
         if (low != null && low >= high)
           return setError("حد پایین باید کمتر از حد بالا باشد.");
-        if (custom && url) {
-          const u = new URL(url);
-          if (u.protocol !== "https:" || u.username || u.password)
-            return setError(
-              "نشانی HTTPS بدون نام کاربری و رمز عبور وارد کنید.",
-            );
-        }
-        save({
-          id: dev?.id ?? "IOT-" + Date.now().toString().slice(-6),
-          name,
-          place,
-          low,
-          high,
-          url,
-        });
+        save({ ...dev, name, place, low, high });
       }}
     >
       <label>
@@ -200,80 +180,32 @@ function Editor({
           />
         </label>
       </div>
-      {custom ? (
-        <>
-          <label>
-            نشانی دریافت داده
-            <input
-              type="url"
-              required
-              name="url"
-              dir="ltr"
-              defaultValue={dev?.url}
-              placeholder="https://…/telemetry"
-            />
-          </label>
-          <p>
-            نشانی باید خواندن داده از مرورگر را با CORS مجاز کند. فقط از نشانی
-            عمومی و بدون کلید محرمانه استفاده کنید. قالب پاسخ با زمان یونیکس به
-            میلی‌ثانیه
-          </p>
-          <code dir="ltr">
-            {
-              '{"samples":[{"ts":1797778506000,"t":4.2,"rh":68,"on":true,"kw":1.3,"door":false}]}'
-            }
-          </code>
-        </>
-      ) : (
-        <p>
-          {dev?.id === "LAB"
-            ? "یخچال آزمایشگاه، حسگر FridgeGuard"
-            : dev?.url
-              ? "منبع اصلی سایت علی رحیم‌پور، ورودی C"
-              : "دستگاه نمایشی"}{" "}
-          · این تغییرات فقط روی پایش در این مرورگر اثر دارند.
-        </p>
-      )}
+      <p>دستگاه ۱۱۱۲ · Hiva</p>
       {error && <p role="alert">{error}</p>}
       <button className="primary">ذخیره دستگاه</button>
-      {custom && dev && (
-        <button
-          type="button"
-          className="danger"
-          onClick={() => (confirm ? remove() : ask(true))}
-        >
-          {confirm ? "تأیید حذف از این مرورگر" : "حذف دستگاه"}
-        </button>
-      )}
     </form>
   );
 }
 export default function Page() {
   const [now, tick] = useState(0),
-    [end, setEnd] = useState(0),
     [page, go] = useState(9),
-    [list, update] = useState<Device[]>(devices),
-    [selected, select] = useState("LAB");
-  const [feeds, setFeeds] = useState<Record<string, Feed>>({}),
+    [dev, update] = useState<Device>(labDevice),
+    [cfg, configure] = useState<Setup>(defaults),
     [range, setRange] = useState(24),
-    [popup, show] = useState(""),
-    [edit, setEdit] = useState<Device>(),
-    [query, search] = useState(""),
-    [filter, setFilter] = useState("all");
+    [popup, show] = useState("");
   const [dark, theme] = useState(true),
     [menu, toggle] = useState(false),
     [collapse, fold] = useState(false),
-    [busy, spin] = useState(false),
     [refresh, request] = useState(0),
-    [rate, interval] = useState(30),
-    [name, rename] = useState("علی رحیم‌پور"),
+    [rate, interval] = useState(10),
+    [name, rename] = useState("علی اصغر جلالیه"),
     [ack, accept] = useState<string[]>([]),
     [message, notify] = useState("");
-  const [realOnly, hideDemo] = useState(true);
-  const active = list.filter((d) => !realOnly || d.url);
-  const dev = active.find((d) => d.id === selected) ?? active[0];
-  const data = feeds[dev.id],
-    { last, current: p, code, reason } = status(dev, data, now);
+  const ready = !!now;
+  const { data, busy, end } = useHiva(dev, cfg, ready, rate, refresh);
+  const { last, current: p, code, reason } = status(dev, data, now);
+  const power = data?.power ?? [];
+  const daily = consumption(power, end - hour * 24, end);
   const points = (data?.samples ?? []).filter(
     (s) => s.ts >= end - range * hour && s.ts <= end,
   );
@@ -282,164 +214,70 @@ export default function Page() {
     ),
     s = stats(day, end);
   const close = () => show("");
-  const navigate = (n: number) => {
-    if (n === 7 || n === 8) select("LAB");
+  const [part,setPart]=useState(0);
+  const navigate = (n: number, section=0) => {
+    setPart(section);
     go(n);
     close();
     toggle(false);
-    search("");
-    setFilter("all");
     window.scrollTo(0, 0);
   };
-  const choose = (d: Device, n = 2) => {
-    select(d.id);
-    navigate(n);
-  };
-  const openEdit = (d?: Device) => {
-    setEdit(d);
-    show("edit");
-  };
+  const openEdit = (_d: Device) => show("edit");
   useEffect(() => {
     try {
-      const a = JSON.parse(localStorage.getItem("frost-v1") || "null");
+      const a = JSON.parse(localStorage.getItem("frost-1112") || "null");
       if (a) {
-        const migrated = a.list.some((v: Device) => v.id === "LAB");
-        update(migrated ? a.list : [...a.list, labDevice]);
-        select(migrated ? a.selected : "LAB");
-        theme(a.twinTheme ?? true);
-        interval(migrated ? a.rate : 30);
-        rename(a.name);
-        accept(a.ack);
-        hideDemo(migrated ? a.realOnly : true);
+        if (a.dev?.id === "1112")
+          update({
+            ...labDevice,
+            name: ["\u06cc\u062e\u0686\u0627\u0644\u0020\u0622\u0632\u0645\u0627\u06cc\u0634\u06af\u0627\u0647","Lab refrigerator"].includes(a.dev.name)?labDevice.name:a.dev.name,
+            place: a.dev.place,
+            high: a.dev.high,
+            low: a.dev.low,
+          });
+        if(a.cfg)configure({...defaults,...a.cfg,...(a.cfg.mode==="auto"||a.cfg.mode==="none"&&!a.v2?{mode:"auto",running:180,idle:8}:{})});
+        theme(a.dark ?? true);
+        interval([5, 10, 15, 30, 60, 120].includes(a.rate) ? a.rate : 10);
+        rename(!a.name||!a.v3||["\u0639\u0644\u06cc\u0020\u0627\u0635\u063a\u0631\u0020\u062c\u0644\u0627\u0644\u06cc\u0647","Ali Asghar Jalalieh"].includes(a.name)?"علی اصغر جلالیه":a.name);
+        accept(a.ack || []);
       }
     } catch {}
     const time = Date.now();
     tick(time);
-    setEnd(time);
+
     const t = setInterval(() => tick(Date.now()), 1000);
     return () => clearInterval(t);
   }, []);
-  const ready = !!now;
   useEffect(() => {
     if (ready)
       try {
         localStorage.setItem(
-          "frost-v1",
-          JSON.stringify({
-            list,
-            selected,
-            dark,
-            twinTheme: dark,
-            rate,
-            name,
-            ack,
-            realOnly,
-          }),
+          "frost-1112",
+          JSON.stringify({v2:true, v3:true, dev, cfg, dark, rate, name, ack }),
         );
       } catch {
         notify("ذخیره در مرورگر ممکن نشد.");
       }
-  }, [list, selected, dark, rate, name, ack, realOnly, ready]);
-  useEffect(() => {
-    if (!ready) return;
-    let cancel = false,
-      running = false,
-      queued = false;
-    const sync = async () => {
-      if (cancel) return;
-      if (running) {
-        queued = true;
-        return;
-      }
-      running = true;
-      spin(true);
-      const time = Date.now();
-      setEnd(time);
-      setFeeds((old) => ({
-        ...old,
-        ...Object.fromEntries(
-          list.flatMap((d, i) => (d.url ? [] : [[d.id, demo(i, time)]])),
-        ),
-      }));
-      await Promise.all(
-        list
-          .filter((d) => d.url)
-          .map(async (d) => {
-            try {
-              const result = await loadFeed(d.url!);
-              if (!cancel) {
-                if (
-                  result.samples.at(-1)?.ts &&
-                  result.samples.at(-1)!.ts > time
-                )
-                  setEnd(Date.now());
-                setFeeds((old) => ({ ...old, [d.id]: result }));
-              }
-            } catch {
-              if (!cancel)
-                setFeeds((old) => ({
-                  ...old,
-                  [d.id]: {
-                    ...old[d.id],
-                    samples: old[d.id]?.samples ?? [],
-                    error: true,
-                  },
-                }));
-            }
-          }),
-      );
-      running = false;
-      if (!cancel) spin(false);
-      if (queued && !cancel) {
-        queued = false;
-        void sync();
-      }
-    };
-    sync();
-    const resync = () => {
-      if (!document.hidden) sync();
-    };
-    document.addEventListener("visibilitychange", resync);
-    window.addEventListener("online", resync);
-    const timer = setInterval(sync, rate * 1000);
-    return () => {
-      cancel = true;
-      document.removeEventListener("visibilitychange", resync);
-      window.removeEventListener("online", resync);
-      clearInterval(timer);
-    };
-  }, [list, ready, refresh, rate]);
+  }, [dev, cfg, dark, rate, name, ack, ready]);
   useEffect(() => {
     if (message) {
       const t = setTimeout(() => notify(""), 3200);
       return () => clearTimeout(t);
     }
   }, [message]);
-  const alerts = active.flatMap((d) => {
-    const a = status(d, feeds[d.id], now);
-    return a.code === "warning" || a.code === "offline"
+  const alerts =
+    code === "warning" || code === "offline"
       ? [
           {
-            ...a,
-            d,
-            key: d.id + a.reason + (d.url ? (a.last?.ts ?? "") : "demo"),
+            d: dev,
+            reason,
+            code,
+            last,
+            key: dev.id + reason + (last?.ts ?? ""),
           },
         ]
       : [];
-  });
   const count = alerts.filter((a) => !ack.includes(a.key)).length;
-  const inventory =
-    page === 0
-      ? active.filter((d) => Boolean(d.url) === Boolean(dev.url))
-      : active;
-  const shown = inventory.filter(
-    (d) =>
-      (filter === "all" || status(d, feeds[d.id], now).code === filter) &&
-      [d.name, d.id, d.place]
-        .join(" ")
-        .toLowerCase()
-        .includes(query.trim().toLowerCase()),
-  );
   const report = () => show("report");
   const syncNow = () => {
     request(refresh + 1);
@@ -494,7 +332,7 @@ export default function Page() {
     {
       title: "مصرف انرژی",
       icon: Zap,
-      value: num(s.energy),
+      value: num(daily.kwh, 3),
       unit: "kWh",
       color: "orange",
       values: day
@@ -504,145 +342,48 @@ export default function Page() {
       note: "در ۲۴ ساعت گذشته",
     },
   ];
-  const lab = dev.id === "LAB";
   const simple = page === 9;
-  const shownPoint = p ?? (last ? { ts: last.ts, t: last.t } : undefined);
   const [syncNote, setSyncNote] = useState(false);
   useEffect(() => {
     if (!syncNote || busy) return;
     const id = setTimeout(() => setSyncNote(false), 3200);
     return () => clearTimeout(id);
   }, [busy, syncNote]);
-  const values = lab
-    ? [
-        {
-          ...cards[0],
-          title: p ? "دمای فعلی" : "آخرین دمای ثبت‌شده",
-          value: num(last?.t),
-          note: last ? stamp(last.ts) : "بدون ثبت",
-        },
-        {
-          ...cards[1],
-          icon: Thermometer,
-          title: "میانگین روز",
-          value: num(s.avg, 2),
-          unit: "°C",
-          note: fa(day.length) + " خوانش در ۲۴ ساعت",
-          values: day.filter((_, i) => i % 20 === 0).map((v) => v.t),
-        },
-        { ...cards[2], title: "کمپرسور تخمینی" },
-        {
-          ...cards[3],
-          title: "بیشینه دما",
-          value: num(s.max),
-          unit: "°C",
-          note: "کمینه " + num(s.min) + "°",
-          icon: ChartSpline,
-          values: day
-            .slice(-95)
-            .filter((_, i) => i % 4 === 0)
-            .map((v) => v.t),
-        },
-      ]
-    : cards;
-  const table = (
-    <section className="panel devices">
-      <div className="panelTitle">
-        <h2>
-          <MonitorSmartphone />
-          وضعیت دستگاه‌ها <small>{fa(inventory.length)}</small>
-        </h2>
-        {page === 0 ? (
-          <button className="textBtn" onClick={() => navigate(1)}>
-            مشاهده همه <ChevronLeft size={17} />
-          </button>
-        ) : (
-          <button className="primary" onClick={() => openEdit()}>
-            <Plus />
-            افزودن دستگاه
-          </button>
-        )}
-      </div>
-      {page === 1 && (
-        <div className="filters">
-          <label>
-            <Search />
-            <input
-              placeholder="جستجوی دستگاه یا محل نصب"
-              value={query}
-              onChange={(e) => search(e.target.value)}
-            />
-          </label>
-          <select
-            aria-label="وضعیت"
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-          >
-            <option value="all">همه وضعیت‌ها</option>
-            <option value="ok">آنلاین</option>
-            <option value="warning">هشدار</option>
-            <option value="offline">آفلاین</option>
-          </select>
-        </div>
-      )}
-      <div className="scroll">
-        <table>
-          <thead>
-            <tr>
-              {[
-                "نام دستگاه",
-                "محل نصب",
-                "دما",
-                "رطوبت",
-                "کمپرسور",
-                "وضعیت",
-                "آخرین ثبت",
-                "",
-              ].map((h) => (
-                <th key={h}>{h}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {shown.slice(0, page === 1 ? undefined : 4).map((d) => {
-              const a = status(d, feeds[d.id], now),
-                v = a.current;
-              return (
-                <tr key={d.id} onClick={() => choose(d)}>
-                  <td>
-                    <button className="rowName">
-                      <Refrigerator />
-                      {d.name}
-                      {!d.url && page === 1 && <small>دمو</small>}
-                    </button>
-                  </td>
-                  <td>{d.place}</td>
-                  <td>
-                    <bdi dir="ltr">{v ? num(v.t) + "°C" : "—"}</bdi>
-                  </td>
-                  <td>{v?.rh != null ? num(v.rh, 0) + "٪" : "—"}</td>
-                  <td>{v?.on == null ? "—" : v.on ? "روشن" : "خاموش"}</td>
-                  <td>
-                    <Badge code={a.code} />
-                  </td>
-                  <td>
-                    {a.last
-                      ? now - a.last.ts < 24 * hour
-                        ? clock(a.last.ts)
-                        : stamp(a.last.ts)
-                      : "—"}
-                  </td>
-                  <td onClick={(e) => e.stopPropagation()}>{editButton(d)}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-      {!shown.length && (
-        <p className="blank">دستگاهی با این مشخصات پیدا نشد.</p>
-      )}
-    </section>
+  const values = [
+    {
+      ...cards[0],
+      value: num(p?.t, 2),
+      note: last ? (p ? "ثبت " : "آخرین ثبت ") + stamp(last.ts) : reason,
+    },
+    {
+      ...cards[1],
+      icon: Thermometer,
+      title: "میانگین روز",
+      value: num(s.avg, 2),
+      unit: "°C",
+      note: fa(day.length) + " خوانش در ۲۴ ساعت",
+      values: day.filter((_, i) => i % 20 === 0).map((v) => v.t),
+    },
+    { ...cards[2], title: "کمپرسور تخمینی" },
+    {
+      ...cards[3],
+      title: (cfg.mode==="auto"||cfg.mode==="estimate") ? "مصرف تخمینی" : "مصرف برق",
+      note:
+        cfg.mode === "none"
+          ? "نیاز به تنظیم توان"
+          : num(daily.ms / hour) + " ساعت از ۲۴ ساعت",
+    },
+  ];
+  const electricity = (h: number) => (
+    <Energy
+      samples={data?.samples ?? []}
+      power={power}
+      end={end}
+      range={h}
+      cfg={cfg}
+      live={p}
+      setup={() => navigate(5,1)}
+    />
   );
   if (!ready)
     return (
@@ -670,7 +411,7 @@ export default function Page() {
                 فراست<em dir="ltr">FROST IoT</em>
               </div>
             </div>
-            <div className="glassTools">
+            <div className="glassTools"><button className="langSwitch" onClick={()=>location.assign(document.documentElement.lang==="en"?"./index.html":"./en.html")}>{typeof document!=="undefined"&&document.documentElement.lang==="en"?"فارسی":"EN"}</button>
               <button
                 className="glass round"
                 title="تغییر پوسته"
@@ -689,46 +430,48 @@ export default function Page() {
             <div className="showInfo">
               <div className="showStatus" data-state={code}>
                 <i />
-                {!dev.url
-                  ? "نمایشی"
-                  : code === "offline"
-                    ? data?.error
-                      ? "ارتباط با سرور قطع است"
-                      : "حسگر آفلاین"
-                    : code === "ok"
-                      ? "حسگر آنلاین"
-                      : code === "warning"
-                        ? reason
-                        : "در حال دریافت…"}
+                {code === "offline"
+                  ? data?.error
+                    ? "خطای ارتباط"
+                    : reason
+                  : code === "ok"
+                    ? "حسگر آنلاین"
+                    : code === "warning"
+                      ? reason
+                      : "در حال دریافت…"}
               </div>
               <h1>
-                <button onClick={() => show("pick")} title="انتخاب دستگاه">
-                  {dev.name}
-                  <ChevronDown />
-                </button>
+                <span>{dev.name}</span>
               </h1>
-              <div className="showMeasure">
-                <div className="showValue" dir="ltr">
-                  {num(shownPoint?.t, Number.isInteger(shownPoint?.t) ? 0 : 1)}
-                  <span>°C</span>
-                </div>
-                <div className="showStamp">
-                  <Thermometer />
-                  {p
-                    ? "دمای کابین"
-                    : last
-                      ? "آخرین دمای ثبت‌شده"
-                      : busy
-                        ? "در حال دریافت"
-                        : "بدون داده"}
-                  {shownPoint && (
-                    <>
+              <div className="showMeasure" aria-live="polite">
+                {p ? (
+                  <>
+                    <div className="showValue" dir="ltr">
+                      {num(p.t, 2)}
+                      <span>°C</span>
+                    </div>
+                    <div className="showStamp">
+                      <Thermometer />
+                      دمای کابین
                       <i />
-                      <bdi>{stamp(shownPoint.ts)}</bdi>
-                    </>
-                  )}
-                </div>
+                      <bdi>{stamp(p.ts)}</bdi>
+                    </div>
+                  </>
+                ) : (
+                  <div className="paused">
+                    <strong>
+                      {!data ? "در حال دریافت دما…" : "دمای زنده در دسترس نیست"}
+                    </strong>
+                    {last && (
+                      <small>
+                        آخرین ثبت <bdi dir="ltr">{num(last.t, 2)} °C</bdi> ·{" "}
+                        {stamp(last.ts)}
+                      </small>
+                    )}
+                  </div>
+                )}
               </div>
+{daily.kwh!=null&&<div className="homeEnergy"><Zap/>{cfg.mode==="auto"||cfg.mode==="estimate"?"برق تخمینی":"برق"} · <bdi dir="ltr">{num(daily.kwh,3)} kWh</bdi><small>{num(daily.ms/hour)} ساعت از ۲۴ ساعت</small></div>}
               <div className="glassTools showCTA">
                 <button className="glass featured" onClick={() => navigate(2)}>
                   <ChartSpline />
@@ -760,7 +503,8 @@ export default function Page() {
             <Viewer
               key={dev.id}
               dev={dev}
-              p={shownPoint}
+              p={p}
+              archive={last}
               stale={!p && !!last}
               history={false}
               simple
@@ -777,11 +521,11 @@ export default function Page() {
               </span>
             </button>
             <nav>
-              {[9, 2, 0, 7, 8, 1, 3, 4, 5, 6].map((i) => {
+              {[[9,0,2],[7,1,8,3],[4,5,6]].map((group,j)=><div className="navGroup" key={j}><span>{["نمای کلی","پایش","مدیریت"][j]}</span>{group.map((i) => {
                 const [title, Icon] = nav[i];
                 return (
                   <button
-                    title={title}
+                    aria-current={page===i?"page":undefined} title={title}
                     key={title}
                     className={page === i ? "active" : ""}
                     onClick={() => navigate(i)}
@@ -792,6 +536,7 @@ export default function Page() {
                   </button>
                 );
               })}
+              </div>)}
             </nav>
             <div className="sideEnd">
               <InstallApp />
@@ -824,14 +569,13 @@ export default function Page() {
                   <PanelRight />
                 </button>
                 <u />
-                <button className="selector" onClick={() => show("pick")}>
+                <span className="selector">
                   <Refrigerator size={21} />
                   {dev.name}
-                  <ChevronDown size={16} />
-                </button>
+                </span>
                 <Badge code={code} />
               </div>
-              <div className="headerTools">
+              <div className="headerTools"><button className="langSwitch" onClick={()=>location.assign(document.documentElement.lang==="en"?"./index.html":"./en.html")}>{typeof document!=="undefined"&&document.documentElement.lang==="en"?"فارسی":"EN"}</button>
                 <span>
                   <CalendarDays />
                   <bdi dir="rtl">{date(now)}</bdi>
@@ -863,17 +607,8 @@ export default function Page() {
               <div className="headline">
                 <div>
                   <h1>{page === 0 ? "داشبورد پایش" : nav[page][0]}</h1>
-                  {!dev.url && page !== 1 && (
-                    <button
-                      className="demo"
-                      title="انتخاب منبع داده"
-                      onClick={() => show("pick")}
-                    >
-                      داده نمایشی
-                    </button>
-                  )}
                 </div>
-                {![1, 5, 6].includes(page) && (
+                {![5, 6].includes(page) && (
                   <div className="actions">
                     <span>
                       آخرین بررسی <bdi>{clock(end)}</bdi>
@@ -892,26 +627,14 @@ export default function Page() {
                   </div>
                 )}
               </div>
-              {lab && [0, 2, 4, 7].includes(page) && (
+              {sections[page] && <div className="subglass" role="group" aria-label={nav[page][0]}>{sections[page].map((t,j)=><button key={t} aria-pressed={part===j} onClick={()=>setPart(j)}>{t}</button>)}</div>}
+              {page===8 && part===0 && (
                 <MonitorLine
                   {...{ data, p, now, reason, busy, rate, end }}
                   edit={editButton(dev)}
-                  tracker={() => navigate(8)}
+                  tracker={() => navigate(8,1)}
                 />
               )}
-              {!lab && dev.url && [0, 2, 4].includes(page) && (
-                <div className="panel source">
-                  <Database />
-                  <span>
-                    {dev.place} · {reason}{" "}
-                    {last &&
-                      ` · آخرین ثبت ${stamp(last.ts)}، ${num(last.t, 2)}°C`}{" "}
-                    {data?.estimated && " · وضعیت کمپرسور تخمینی است"}
-                  </span>
-                  {editButton(dev)}
-                </div>
-              )}
-
               {page === 0 && (
                 <>
                   <div className="cards">
@@ -920,7 +643,7 @@ export default function Page() {
                         { title, icon: Icon, color, value, unit, values, note },
                         i,
                       ) => (
-                        <section className={"panel kpi " + color} key={title}>
+                        <section className={"panel kpi " + color} key={title} role="button" tabIndex={0} onClick={()=>navigate([7,7,2,1][i],[0,1,1,0][i])} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();e.currentTarget.click()}}}>
                           <div className="cardLabel">
                             <i>
                               <Icon />
@@ -932,7 +655,7 @@ export default function Page() {
                             <small>{unit}</small>
                           </div>
                           <div className="small">{note}</div>
-                          <Spark values={values} step={i === 2} />
+                          
                         </section>
                       ),
                     )}
@@ -943,15 +666,22 @@ export default function Page() {
                   </div>
                 </>
               )}
-              {page === 0 && <DayPanel {...{ day, end, dev, p }} />}
-              {(page === 0 || page === 1) && table}
-              {page === 2 && (
+              {page === 7 && part===1 && <DayPanel {...{ day, end, dev, p }} />}
+              
+              {page === 1 && (
+                <>
+                  <Period range={range} set={setRange} />
+                  {part===0 ? electricity(range) : <Hourly {...{ points, end, dev, range, power }} />}
+                </>
+              )}
+
+              {page === 2 && part===0 && (
                 <TwinDetail
                   key={dev.id}
                   {...{ dev, p, day, end, last, guard: data?.guard }}
                 />
               )}
-              {page === 2 && (
+              {page === 2 && part===1 && (
                 <CycleSummary
                   points={day}
                   end={end}
@@ -960,9 +690,18 @@ export default function Page() {
                   live={p}
                 />
               )}
-              {page === 7 && <Analysis feed={data} end={end} dev={dev} />}
-              {page === 8 && <Tracker refresh={refresh} />}
-              {lab && [0, 2, 7, 3].includes(page) && (
+              {page===7 && part===0 && (
+                <Analysis
+                  feed={data}
+                  end={end}
+                  dev={dev}
+
+                />
+              )}
+              {page===2 && part===2 && electricity(24)}
+              {page===7 && part===2 && <><Period range={range} set={setRange}/>{electricity(range)}</>}
+              {page === 8 && part===1 && <Tracker data={data} end={end} reason={reason} />}
+              {page===8 && part===0 && (
                 <Probes {...{ data, now }} graph={() => navigate(7)} />
               )}
               {page === 3 && (
@@ -983,8 +722,8 @@ export default function Page() {
                   {alerts.map((a) => (
                     <div key={a.d.id} className="alertRow">
                       <TriangleAlert />
-                      <button onClick={() => choose(a.d)}>
-                        {a.d.name} {!a.d.url && " (دمو)"}
+                      <button onClick={() => navigate(2)}>
+                        {a.d.name}
                         <em>
                           {a.reason} ·{" "}
                           {a.last
@@ -1017,7 +756,7 @@ export default function Page() {
                 <>
                   <div className="printTitle">
                     <h2>
-                      {dev.name} · {dev.place} {!dev.url && " · داده نمایشی"}
+                      {dev.name} · {dev.place}
                     </h2>
                     <p>
                       {stamp(end - hour * range)} تا {stamp(end)} به وقت تهران ·{" "}
@@ -1027,15 +766,16 @@ export default function Page() {
                       تنظیم‌شده {num(dev.low)} تا {num(dev.high)} درجه
                     </p>
                   </div>
-                  <Chart {...{ points, dev, end, range, set: setRange }} />
-                  <CycleSummary
+                  {part!==0 && <div className="reportPeriod"><Period range={range} set={setRange}/></div>}<div className={part===0?"paper":"paper paperHidden"}><Chart {...{ points, dev, end, range, set: setRange }} />
+                  </div><div className={part===1?"paper":"paper paperHidden"}><CycleSummary
                     {...{ points, end, range }}
                     estimated={!!data?.estimated}
                     live={p}
                   />
-                  <Hourly {...{ points, end, dev, range }} />
-                  <Events {...{ points, end }} estimated={!!data?.estimated} />
-                  <section className="panel devices">
+                  </div><div className={part===2?"paper":"paper paperHidden"}>{electricity(range)}
+                  </div><div className={part===3?"paper":"paper paperHidden"}><Hourly {...{ points, end, dev, range, power }} />
+                  </div><div className={part===4?"paper":"paper paperHidden"}><Events {...{ points, end }} estimated={!!data?.estimated} />
+                  </div><div className={part===5?"paper":"paper paperHidden"}><section className="panel devices">
                     <div className="panelTitle">
                       <h2>
                         <FileText />
@@ -1044,7 +784,9 @@ export default function Page() {
                       <button
                         className="secondary"
                         disabled={!points.length}
-                        onClick={() => download(points, dev)}
+                        onClick={() =>
+                          download(points, dev, power, cfg, end, range)
+                        }
                       >
                         خروجی CSV
                       </button>
@@ -1058,7 +800,11 @@ export default function Page() {
                               "دما (°C)",
                               "رطوبت (٪)",
                               data?.estimated ? "کمپرسور تخمینی" : "کمپرسور",
-                              "توان (kW)",
+                              (cfg.mode==="auto"||cfg.mode==="estimate")
+                                ? "توان تخمینی (kW)"
+                                : cfg.mode === "counter"
+                                  ? "میانگین بازه (kW)"
+                                  : "توان (kW)",
                               "درب",
                             ].map((k) => (
                               <th key={k}>{k}</th>
@@ -1077,7 +823,13 @@ export default function Page() {
                                 <td>
                                   {v.on == null ? "—" : v.on ? "روشن" : "خاموش"}
                                 </td>
-                                <td>{num(v.kw, 3)}</td>
+                                <td>
+                                  {num(
+                                    v.kw ??
+                                      power.find((a) => a.ts === v.ts)?.kw,
+                                    3,
+                                  )}
+                                </td>
                                 <td>
                                   {v.door == null
                                     ? "—"
@@ -1091,10 +843,10 @@ export default function Page() {
                       </table>
                     </div>
                   </section>
-                </>
+                </div></>
               )}
               {page === 5 && (
-                <section className="panel content">
+                <section className={"panel content "+(part===1?"calOnly":"")}>
                   <h2>
                     <Settings />
                     تنظیمات پایش
@@ -1107,8 +859,6 @@ export default function Page() {
                       const f = new FormData(e.currentTarget);
                       rename(String(f.get("user")).trim() || name);
                       interval(Number(f.get("rate")));
-                      hideDemo(f.has("real"));
-                      if (f.has("real") && !dev.url) select("LAB");
                       notify("تنظیمات در مرورگر ذخیره شد.");
                     }}
                   >
@@ -1124,23 +874,22 @@ export default function Page() {
                     <label>
                       فاصله دریافت داده
                       <select name="rate" defaultValue={rate}>
-                        {[15, 30, 60, 120, 300].map((v) => (
+                        {[5, 10, 15, 30, 60, 120].map((v) => (
                           <option key={v} value={v}>
                             {fa(v)} ثانیه
                           </option>
                         ))}
                       </select>
                     </label>
-                    <label className="inline">
-                      <input
-                        name="real"
-                        type="checkbox"
-                        defaultChecked={realOnly}
-                      />
-                      فقط دستگاه‌های واقعی را نشان بده
-                    </label>
                     <button className="primary">ذخیره تنظیمات</button>
                   </form>
+                  {part===1 && <Calibration
+                    cfg={cfg}
+                    save={(v) => {
+                      configure(v);
+                      notify("تنظیمات دستگاه ذخیره شد.");
+                    }}
+                  />}
                   <div className="alertRow">
                     <Thermometer />
                     <div>
@@ -1161,63 +910,27 @@ export default function Page() {
                     <CircleHelp />
                     راهنمای فراست
                   </h2>
-                  <h3>اتصال به یخچال اصلی</h3>
+                  <h3>دستگاه ۱۱۱۲</h3>
                   <p>
-                    یخچال آزمایشگاه از FridgeGuard خوانده می‌شود. در صفحه تحلیل،
-                    زمان و دما از داده‌های همین دستگاه‌اند و وضعیت کمپرسور از
-                    جهت تغییر دما تخمین زده می‌شود. «یخچال ورودی C» منبع مستقل
-                    alirahimpour.ir است. داده‌های نمایشی شامل رطوبت، توان و درب
-                    هستند. نبود این حسگرها در دستگاه واقعی با خط تیره نشان داده
-                    می‌شود.
+                    آخرین خوانش و آرشیو مستقیماً از Hiva دریافت می‌شوند. ساعت‌ها
+                    به وقت تهران هستند. اگر بیش از پنج دقیقه نمونه‌ای نرسد،
+                    نمایش زنده متوقف می‌شود. از «وضعیت اتصال» فاصله‌ی آخرین
+                    ارسال و سوابق ثبت را ببینید.
                   </p>
-                  <button
-                    className="primary"
-                    onClick={() => choose(list.find((d) => d.id === "C")!)}
-                  >
-                    نمایش ورودی C
-                  </button>
-                  <h3>داده‌های یخچال آزمایشگاه</h3>
+                  <h3>دما و نمای حرارتی</h3>
                   <p>
-                    «زمان حسگر» از زمان دستگاه در آخرین خوانش ردیاب و «آخرین
-                    بررسی مبدأ» از زمان استعلام سایت است. در صورت قطع دستگاه،
-                    اعداد قدیمی روی مدل با برچسب آخرین ثبت نمایش داده می‌شوند.
-                    دمای حسگر به همان واحد و مقیاس سایت مبدأ نمایش داده می‌شود.
-                    بدون تأیید کالیبراسیون، صحت فیزیکی دما قابل تشخیص نیست.
+                    ورودی دما و ضریب را در تنظیمات بررسی کنید. رنگ کابین از یک
+                    سنسور و آستانه‌های تنظیم‌شده محاسبه می‌شود. هنگام قطع
+                    ارتباط، دکمه حرارتی فقط آخرین نمونه را با زمان و برچسب
+                    بازپخش نشان می‌دهد. باز کردن در صرفاً روی مدل انجام می‌شود.
                   </p>
+                  <h3>برق و کمپرسور</h3>
                   <p>
-                    دکمه اسکن، رنگ کابین را از یک دماسنج می‌گیرد. مدل قطعات و
-                    قفسه‌ها شماتیک است. بازپخش فقط روی نمونه‌های موجود حرکت
-                    می‌کند. در صفحه تحلیل، آمار برازش و کارکرد مبدأ از
-                    FridgeGuard می‌آید. در صفحه دوقلو و گزارش، کارکرد از مدت
-                    وضعیت‌های معلوم حساب می‌شود. در نتیجه درصدها هنگام وقفه
-                    می‌توانند متفاوت باشند.
-                  </p>
-                  <h3>افزودن دستگاه</h3>
-                  <p>
-                    از بخش دستگاه‌ها یک نشانی HTTPS سازگار با قالب JSON فرم
-                    اضافه کنید. هر ثبت باید ts به میلی‌ثانیه و t به درجه سلسیوس
-                    داشته باشد. rh درصد رطوبت، kw توان به کیلووات، on روشن بودن
-                    کمپرسور و door باز بودن درب را نشان می‌دهند. مقادیر دو مورد
-                    آخر باید بولی باشند.
-                  </p>
-                  <h3>پایش و هشدار</h3>
-                  <p>
-                    بعد از ۱۵ دقیقه بدون نمونه، دستگاه آفلاین محسوب می‌شود.
-                    میانگین دما بر اساس نمونه‌های موجود است. انرژی از توان و مدت
-                    بین ثبت‌ها محاسبه می‌شود. وقفه‌های بیش از ۱۵ دقیقه از محاسبه
-                    زمان کارکرد حذف می‌شوند. زمان‌ها به وقت تهران است.
-                  </p>
-                  <p>
-                    هشدارها هنگام باز بودن پنل بررسی می‌شوند. تنظیمات و
-                    دستگاه‌های افزوده‌شده در همین مرورگر می‌مانند. مدل سه‌بعدی
-                    صرفاً برای بررسی بصری است و فرمانی برای تجهیزات ارسال
-                    نمی‌کند.
-                  </p>
-                  <h3>نصب وب‌اپ</h3>
-                  <InstallApp />
-                  <p>
-                    در منوی مرورگر گزینه نصب برنامه یا افزودن به صفحه اصلی را
-                    انتخاب کنید.
+                    زمان کار کمپرسور از افت دما تخمین زده می‌شود. برای محاسبه
+                    مصرف، کانال توان اکتیو یا توان کار و استراحت را در تنظیمات
+                    تعیین کنید. فاصله‌های بیشتر از سه دقیقه و مقادیر نامعتبر
+                    وارد جمع مصرف نمی‌شوند. تنظیمات و هشدارهای تأییدشده در همین
+                    مرورگر ذخیره می‌شوند.
                   </p>
                 </section>
               )}
@@ -1225,54 +938,14 @@ export default function Page() {
           </div>
         </>
       )}
-      {popup === "pick" && (
-        <Dialog title="انتخاب دستگاه" close={close}>
-          {active.map((d) => (
-            <button
-              className={"pick " + (d.id === dev.id ? "chosen" : "")}
-              key={d.id}
-              onClick={() =>
-                choose(d, [0, 2, 4, 5, 9].includes(page) ? page : 2)
-              }
-            >
-              <Refrigerator />
-              <span>
-                {d.name}
-                <em>
-                  {d.place} · {d.url ? "منبع واقعی" : "داده نمایشی"}
-                </em>
-              </span>
-              <Badge code={status(d, feeds[d.id], now).code} />
-            </button>
-          ))}
-          <button className="textBtn" onClick={() => openEdit()}>
-            <Plus />
-            افزودن دستگاه
-          </button>
-        </Dialog>
-      )}
       {popup === "edit" && (
-        <Dialog title={edit ? "ویرایش دستگاه" : "افزودن دستگاه"} close={close}>
+        <Dialog title="تنظیمات یخچال ۱۱۱۲" close={close}>
           <Editor
-            dev={edit}
+            dev={dev}
             save={(d) => {
-              update(
-                edit ? list.map((a) => (a.id === d.id ? d : a)) : [...list, d],
-              );
-              if (d.url && d.url !== edit?.url)
-                setFeeds((f) =>
-                  Object.fromEntries(
-                    Object.entries(f).filter(([id]) => id !== d.id),
-                  ),
-                );
-              select(d.id);
+              update(d);
               close();
               notify("دستگاه ذخیره شد.");
-            }}
-            remove={() => {
-              update(list.filter((d) => d.id !== edit?.id));
-              close();
-              notify("دستگاه حذف شد.");
             }}
           />
         </Dialog>
@@ -1281,7 +954,7 @@ export default function Page() {
         <Dialog title="دریافت گزارش" close={close}>
           <div className="form">
             <p>
-              {dev.name} · {fa(points.length)} نمونه {dev.url ? "" : "نمایشی"}
+              {dev.name} · {fa(points.length)} نمونه
             </p>
             <Period range={range} set={setRange} />
             {points.length ? (
@@ -1289,7 +962,7 @@ export default function Page() {
                 <button
                   className="primary"
                   onClick={() => {
-                    download(points, dev);
+                    download(points, dev, power, cfg, end, range);
                     close();
                   }}
                 >

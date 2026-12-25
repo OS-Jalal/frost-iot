@@ -87,24 +87,24 @@ export function MonitorLine({
                 " · " +
                 age(ts, now) +
                 " پیش"
-              : "FridgeGuard"}
+              : "Hiva · 1112"}
           </small>
         </div>
       </div>
       <div className="wireStamp">
-        <span>آخرین بررسی مبدأ</span>
+        <span>آخرین دریافت</span>
         <b dir="ltr">{sec(g?.checked)}</b>
       </div>
-      <button className="wireStamp" onClick={tracker} title="ردیاب سرور">
-        <i className={data?.error ? "down" : ""} />
+      <button className="wireStamp" onClick={tracker} title="وضعیت اتصال">
+        <i className={data?.error || g?.latestError ? "down" : ""} />
         {!data
           ? "در حال اتصال"
-          : data.error
-            ? "خطای ارتباط با سایت"
+          : data.error || g?.latestError
+            ? "خطای ارتباط با API"
             : "سرور متصل"}
         <ChevronLeft />
       </button>
-      <div className="wireTimer" title="بررسی مجدد سایت">
+      <div className="wireTimer" title="بررسی مجدد API">
         <Timer />
         {busy
           ? "دریافت…"
@@ -142,7 +142,7 @@ export function Probes({
           const stale =
             data?.error ||
             g.issues.includes("device") ||
-            now - (g.deviceTime ?? data?.samples.at(-1)?.ts ?? 0) > gap;
+            now - (g.deviceTime ?? data?.samples.at(-1)?.ts ?? 0) > 300000;
           const label = v.fault
             ? "خطای خوانش"
             : v.fixed
@@ -161,7 +161,7 @@ export function Probes({
               >
                 {label}
               </span>
-              <strong dir="ltr">{num(v.t)} °C</strong>
+              <strong dir="ltr">{num(stale ? undefined : v.t, 2)} °C</strong>
               <small>{fa(v.errors)} خطا در ۲۴ ساعت</small>
             </div>
           );
@@ -169,16 +169,8 @@ export function Probes({
       </div>
       <div className="footnote">
         <span>
-          آخرین مقادیر گزارش‌شده · حدود مبدأ {num(g.min, 1)} تا {num(g.max, 1)}{" "}
-          درجه {g.quota != null && " · سهمیه " + fa(g.quota)}
-        </span>
-        <a
-          target="_blank"
-          rel="noreferrer"
-          href="https://fridge.aliasgharjalalieh.ir/graph.html"
-        >
-          FridgeGuard
-        </a>
+          مقادیر از دستگاه ۱۱۱۲ · ضریب دما در تنظیمات قابل تغییر است.
+        </span>{" "}
       </div>
     </section>
   );
@@ -309,7 +301,7 @@ export function DayPanel({
   });
   const selected = bins[pick],
     s = stats(day, end),
-    v = p ?? day.at(-1);
+    v = p;
   const high = Math.ceil(Math.max(s.max ?? dev.high, dev.high) + 1),
     low = Math.floor(Math.min(s.min ?? dev.low ?? 0, dev.low ?? dev.high) - 1);
   const span = (high - low) / zoom,
@@ -387,7 +379,7 @@ export function DayPanel({
             )}
           </svg>
           <b dir="ltr">{num(v?.t)} °C</b>
-          <small>{p ? "دمای فعلی" : "آخرین ثبت"}</small>
+          <small>{p ? "دمای فعلی" : "بدون دمای زنده"}</small>
         </div>
         <div className="daily">
           <b>

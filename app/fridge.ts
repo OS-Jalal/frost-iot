@@ -42,209 +42,16 @@ export type Guard = {
   cycles: number;
   duty: number | null;
   hysteresis: number | null;
-  quota?: number;
+  delay?: number;
+  archiveError?: boolean;
+  partial?: string[];
+  archiveTime?: number;
+  latestError?: boolean;
 };
-type Graph = {
-  meta: {
-    now: number;
-    fridge: string;
-    min: number;
-    max: number;
-    names: Record<string, string>;
-  };
-  readings: (number | null)[][];
-  status: { last_at: number; incidents: string[]; quota?: number };
-  analysis: {
-    segments: [number, number, string, number, number][];
-    fit: Fit | null;
-    cycles: number;
-    duty: number | null;
-    extremes: [number, number, string][];
-    hysteresis: number | null;
-    compressor: string | null;
-  };
-  windows: WindowStat[];
-};
-type Track = {
-  meta: { now: number };
-  runs: {
-    start: number;
-    ms: number;
-    job: string;
-    via: string;
-    status: string;
-    sum?: { ts: number; temp: number };
-    steps: { n: string; s: string; ms: number }[];
-    events: string[];
-  }[];
-  stats: {
-    expected: number;
-    coverage: number;
-    avg_ms: number;
-    p95_ms: number;
-    reports: number;
-    max_ms: number;
-  };
-};
-const valid = (v: unknown): v is number =>
-  typeof v === "number" && Number.isFinite(v);
-const timestamp = (t?: number | null) =>
-  valid(t) && t > 1e9 && t < 1e10 ? t * 1000 : undefined;
-export function normalize(raw: unknown, tracker: unknown) {
-  const d = raw as Graph,
-    tr = tracker as Track | null;
-  if (
-    !Array.isArray(d?.readings) ||
-    !timestamp(d.meta?.now) ||
-    !d.status ||
-    !d.analysis
-  )
-    throw Error("Invalid graph");
-  const keys = ["a", "b", "c"],
-    k = keys.indexOf(d.meta.fridge);
-  if (k < 0) throw Error("Unknown channel");
-  const rows = d.readings
-    .filter(
-      (r) => Array.isArray(r) && timestamp(r[0]) && r[0]! <= d.meta.now + 60,
-    )
-    .sort((a, b) => a[0]! - b[0]!);
-  const latest = rows.at(-1),
-    issues = d.status.incidents ?? [];
-  const probes = keys.map((key, i) => {
-    const fault = (row: (number | null)[]) =>
-      !!((row[4] ?? 0) & (1 << i)) || !valid(row[i + 1]);
-    return {
-      key,
-      name: d.meta.names[key] || key,
-      t: latest && !fault(latest) ? latest[i + 1]! : undefined,
-      fault: (!!latest && fault(latest)) || issues.includes("sensor_" + key),
-      fixed: issues.includes("stuck_" + key),
-      errors: rows.filter(fault).length,
-    };
-  });
-  const check = tr?.runs
-    ?.filter(
-      (a) => a.job === "check" && valid(a.sum?.temp) && timestamp(a.sum?.ts),
-    )
-    .sort((a, b) => a.start - b.start)
-    .at(-1);
-  const deviceTime = timestamp(check?.sum?.ts);
-  const segs = d.analysis.segments ?? [];
-  const samples: Point[] = [];
-  for (const row of rows) {
-    const ts = timestamp(row[0])!,
-      t = row[k + 1];
-    if (!valid(t) || (row[4] ?? 0) & (1 << k)) continue;
-    const seg = segs.find((s) => s[0] <= row[0]! && row[0]! < s[1]);
-    const on =
-      seg?.[2] === "fall" ? true : seg?.[2] === "rise" ? false : undefined;
-    samples.push({ ts, t, on });
-  }
-  for (let i = 0; i < samples.length; i++) {
-    const a = samples[i],
-      next = samples[i + 1],
-      prev = samples[i - 1];
-    if (next && next.ts - a.ts > 900000) a.on = undefined;
-    if (!next && prev && a.ts - prev.ts <= 900000) {
-      const comp = d.analysis.compressor;
-      a.on = comp === "on" ? true : comp === "off" ? false : undefined;
-    }
-  }
-  // The tracker can read the module before the chart is written. Never re-date an unchanged sensor clock.
-  const newest = samples.at(-1);
-  // Keep the last measurement explicitly stale if it has dropped out of the 24-hour chart.
-  if (
-    !newest &&
-    deviceTime &&
-    check?.sum &&
-    d.meta.now * 1000 - deviceTime > 900000 &&
-    issues.includes("device") &&
-    d.meta.now * 1000 - deviceTime > 86400000
-  ) {
-    samples.push({ ts: deviceTime, t: check.sum.temp });
-  }
-  if (
-    deviceTime &&
-    check?.sum &&
-    d.meta.now * 1000 - deviceTime <= 900000 &&
-    deviceTime > (newest?.ts ?? 0) &&
-    deviceTime <= d.meta.now * 1000 + 60000 &&
-    check.status === "ok" &&
-    !issues.includes("device") &&
-    !probes[k].fault &&
-    !probes[k].fixed
-  ) {
-    const t = check.sum.temp;
-    if (!newest || newest.t !== t || deviceTime - newest.ts > 60000)
-      samples.push({ ts: deviceTime, t });
-    probes[k].t = t;
-  }
-  const fit = d.analysis.fit;
-  const guard: Guard = {
-    channel: d.meta.fridge,
-    min: d.meta.min,
-    max: d.meta.max,
-    received: Date.now(),
-    serverTime: d.meta.now * 1000,
-    deviceTime,
-    checked: timestamp(d.status.last_at),
-    issues,
-    probes,
-    fit:
-      fit &&
-      [fit.T, fit.A, fit.c, fit.t0, fit.r, fit.r2].every(valid) &&
-      fit.T > 0
-        ? {
-            T: fit.T,
-            A: fit.A,
-            c: fit.c,
-            t0: fit.t0,
-            r: fit.r,
-            r2: fit.r2,
-            period_min: fit.period_min,
-            rise_min: fit.rise_min,
-            fall_min: fit.fall_min,
-          }
-        : null,
-    extremes: d.analysis.extremes ?? [],
-    windows: d.windows ?? [],
-    cycles: d.analysis.cycles,
-    duty: d.analysis.duty,
-    hysteresis: d.analysis.hysteresis,
-    quota: valid(d.status.quota) ? d.status.quota : undefined,
-  };
-  return { samples, estimated: true, guard };
-}
-export function normalizeRuns(raw: unknown) {
-  const t = raw as Track;
-  if (!Array.isArray(t?.runs) || !t.stats) throw Error("Invalid tracker");
-  const { expected, coverage, avg_ms, p95_ms, reports, max_ms } = t.stats;
-  return {
-    expected,
-    coverage,
-    avg_ms,
-    p95_ms,
-    reports,
-    max_ms,
-    now: t.meta.now * 1000,
-    runs: t.runs.map((r) => ({
-      ts: r.start * 1000,
-      ms: r.ms,
-      job: r.job,
-      via: r.via,
-      status: r.status,
-      temp: r.sum?.temp,
-      deviceTime: timestamp(r.sum?.ts),
-      events: (r.events ?? []).filter((v) => /^[a-z_:]+$/.test(v)),
-      steps: (r.steps ?? []).map(({ n, ms, s }) => ({ n, ms, s })),
-    })),
-  };
-}
-export type Runs = ReturnType<typeof normalizeRuns>;
 export const labDevice = {
-  id: "LAB",
+  id: "1112",
   name: "یخچال آزمایشگاه",
-  place: "FridgeGuard",
+  place: "Hiva · 1112",
   low: 2,
   high: 8,
   url: "/api/fridge",
@@ -254,4 +61,318 @@ export function waveform(f: Fit, seconds: number) {
     u = phase - Math.floor(phase),
     r = Math.min(0.98, Math.max(0.02, f.r));
   return f.c + f.A * (u < r ? (2 * u) / r - 1 : 1 - (2 * (u - r)) / (1 - r));
+}
+import type { Device, Feed } from "./data";
+import type { Packet, Channel, Raw } from "./hiva";
+export const freshness = 300000,
+  continuity = 180000;
+export type Setup = {
+  probe: "C" | "D";
+  divisor: number;
+  mode: "auto" | "none" | "meter" | "estimate" | "counter";
+  humidity?: boolean;
+  meter: Channel;
+  scale: number;
+  running: number;
+  idle: number;
+};
+export const defaults: Setup = {
+  probe: "C",
+  divisor: 100,
+  mode: "auto",
+  meter: "F",
+  scale: 1,
+  running: 180,
+  idle: 8,
+};
+const median = (list: number[]) =>
+  list.sort((a, b) => a - b)[Math.floor(list.length / 2)];
+// A fitted sawtooth is descriptive only. Segment breaks never count as cooling cycles.
+export function analyze(rows: Point[], dev: Device, guard: Guard): Guard {
+  const extremes: Guard["extremes"] = [],
+    windows: WindowStat[] = [];
+  let known = 0,
+    running = 0,
+    cycles = 0,
+    lastPeak = 0,
+    fall = 0;
+  const periods: number[] = [],
+    falls: number[] = [],
+    heights: number[] = [];
+  const buckets = new Map<number, number[]>();
+  for (let i = 0; i < rows.length; i++) {
+    const a = rows[i],
+      b = rows[i + 1],
+      prev = rows[i - 1];
+    const start = Math.floor(a.ts / 1200000) * 1200;
+    if (!buckets.has(start)) buckets.set(start, []);
+    buckets.get(start)!.push(a.t);
+    if (!b || b.ts - a.ts > continuity || a.on == null) {
+      lastPeak = fall = 0;
+      continue;
+    }
+    known += b.ts - a.ts;
+    if (a.on) running += b.ts - a.ts;
+    if (
+      !prev ||
+      prev.on == null ||
+      a.ts - prev.ts > continuity ||
+      prev.on === a.on
+    )
+      continue;
+    const ts = a.ts / 1000;
+    extremes.push([ts, a.t, a.on ? "peak" : "trough"]);
+    if (a.on) {
+      if (lastPeak && fall > 0 && ts - lastPeak > fall) {
+        periods.push(ts - lastPeak);
+        falls.push(fall);
+        cycles++;
+      }
+      lastPeak = ts;
+      fall = 0;
+    } else if (lastPeak) {
+      fall = ts - lastPeak;
+      heights.push(extremes.at(-2)![1] - a.t);
+    }
+  }
+  for (const [start, values] of buckets) {
+    const avg = values.reduce((a, b) => a + b, 0) / values.length;
+    windows.push({
+      start,
+      end: start + 1200,
+      avg,
+      n: values.length,
+      min: Math.min(...values),
+      max: Math.max(...values),
+      state:
+        avg > dev.high
+          ? "high"
+          : dev.low != null && avg < dev.low
+            ? "low"
+            : "ok",
+    });
+  }
+  let fit: Fit | null = null;
+  if (periods.length >= 2) {
+    const T = median(periods),
+      fallTime = median(falls),
+      rise = T - fallTime;
+    const c = rows.reduce((s, v) => s + v.t, 0) / rows.length;
+    const ss = rows.reduce((s, v) => s + (v.t - c) ** 2, 0);
+    if (rise > 0 && ss > 0) {
+      const f: Fit = {
+        T,
+        t0: extremes.find((v) => v[2] === "trough")![0],
+        c,
+        A: 0,
+        r: rise / T,
+        period_min: T / 60,
+        fall_min: fallTime / 60,
+        rise_min: rise / 60,
+        r2: 0,
+      };
+      const shape = rows.map((v) =>
+        waveform({ ...f, c: 0, A: 1 }, v.ts / 1000),
+      );
+      const mean = shape.reduce((a, b) => a + b, 0) / shape.length;
+      const variance = shape.reduce((a, b) => a + (b - mean) ** 2, 0);
+      if (variance > 0) {
+        f.A =
+          rows.reduce((a, b, i) => a + (b.t - c) * (shape[i] - mean), 0) /
+          variance;
+        if (f.A < 0) {
+          f.A = median(heights) / 2;
+        }
+        f.c = +(c - f.A * mean).toFixed(3);
+        f.A = +f.A.toFixed(3);
+        f.r2 =
+          1 -
+          rows.reduce((a, v) => a + (v.t - waveform(f, v.ts / 1000)) ** 2, 0) /
+            ss;
+        fit = f;
+      }
+    }
+  }
+  return {
+    ...guard,
+    fit,
+    cycles,
+    extremes,
+    windows,
+    duty: known ? running / known : null,
+    hysteresis: heights.length ? median(heights) : null,
+  };
+}
+function degree(r: Raw, k: "C" | "D", cfg: Setup) {
+  const raw = r.inputs[k];
+  if (raw == null || !Number.isFinite(raw)) return;
+  const t = raw / (k === cfg.probe ? cfg.divisor : 100);
+  if (t >= -55 && t < 85) return t;
+}
+export function normalize(
+  live: Packet | undefined,
+  archive: Packet | undefined,
+  cfg: Setup,
+  dev: Device,
+  liveError = false,
+  archiveError = false,
+): Feed | undefined {
+  if (!live && !archive && !liveError) return;
+  const now = Math.max(live?.checked ?? 0, archive?.checked ?? 0) || Date.now();
+  const current = live?.rows[0];
+  const all = new Map((archive?.rows ?? []).map((r) => [r.ts, r]));
+  if (current && current.ts <= now + 60000) all.set(current.ts, current);
+  const rows = Array.from(all.values()).sort((a, b) => a.ts - b.ts);
+  const last = rows.at(-1),
+    deviceTime = last?.ts;
+  const badClock = !!current && current.ts > now + 60000;
+  const age = Math.max(
+    now - (deviceTime ?? 0),
+    current && current.ts === deviceTime ? (live?.delay ?? 0) * 1000 : 0,
+  );
+  const issues = badClock ? ["clock"] : age > freshness ? ["device"] : [];
+  const samples: Point[] = [];
+  const power: PowerRow[] = [];
+  let previous: Raw | undefined;
+  for (const raw of rows) {
+    const ts = raw.ts,
+      t = degree(raw, cfg.probe, cfg);
+    const meter = raw.inputs[cfg.meter];
+    const count =
+      cfg.mode === "counter" && meter != null && meter >= 0
+        ? meter / cfg.scale
+        : undefined;
+    if (cfg.mode === "counter") power.push({ ts, count });
+    const kw =
+      cfg.mode === "meter" && meter != null && meter >= 0
+        ? meter / cfg.scale / 1000
+        : undefined;
+    if (cfg.mode === "meter") power.push({ ts, kw });
+    const before = previous;
+    previous = raw;
+    if (t == null) continue;
+    const prev = samples.at(-1),
+      hum = raw.inputs.E;
+    const p: Point = {
+      ts,
+      t,
+      kw,
+      rh:
+        cfg.humidity && hum != null && hum >= 0 && hum <= 10000
+          ? hum / 100
+          : undefined,
+    };
+    if (prev && prev.ts === before?.ts && ts - prev.ts <= continuity) {
+      const diff = t - prev.t;
+      const cooling = diff <= -0.12 ? true : diff >= 0.05 ? false : prev.on;
+      prev.on = cooling;
+      p.on = cooling;
+    } else if (prev) prev.on = undefined;
+    samples.push(p);
+  }
+  if (cfg.mode === "counter") {
+    for (let j = 1; j < power.length; j++) {
+      const a = power[j - 1],
+        b = power[j],
+        dt = b.ts - a.ts;
+      if (
+        a.count != null &&
+        b.count != null &&
+        b.count >= a.count &&
+        dt > 0 &&
+        dt <= continuity
+      ) {
+        a.kw = ((b.count - a.count) * 3600000) / dt;
+        a.flat = true;
+      }
+    }
+  }
+  if (cfg.mode === "estimate"||cfg.mode==="auto")
+    for (const p of samples) {
+      if (p.on != null) p.kw = (p.on ? cfg.running : cfg.idle) / 1000;
+      power.push({ ts: p.ts, kw: p.kw, flat: true });
+    }
+  const probes = (["C", "D"] as const).map((key) => {
+    const t = last && degree(last, key, cfg);
+    return {
+      key,
+      name:
+        key === cfg.probe
+          ? "دمای کابین · " + key
+          : "ورودی " + key + " · فرض ÷۱۰۰",
+      t,
+      fault: t == null,
+      fixed: false,
+      errors: rows.filter(
+        (r) => r.ts >= now - 86400000 && degree(r, key, cfg) == null,
+      ).length,
+    };
+  });
+  const guard: Guard = {
+    channel: cfg.probe,
+    min: dev.low ?? -55,
+    max: dev.high,
+    serverTime: now,
+    received: now,
+    checked: live?.checked,
+    deviceTime,
+    delay: live?.delay,
+    issues,
+    probes,
+    fit: null,
+    extremes: [],
+    windows: [],
+    cycles: 0,
+    duty: null,
+    hysteresis: null,
+    archiveError,
+    partial: archive?.missing,
+    archiveTime: archive?.rows.at(-1)?.ts,
+    latestError: liveError,
+  };
+  return {
+    samples,
+    power,
+    guard,
+    estimated: true,
+    error:
+      liveError &&
+      (!archive ||
+        archiveError ||
+        now - archive.checked > freshness ||
+        age > freshness),
+  };
+}
+export type PowerRow = {
+  ts: number;
+  kw?: number;
+  flat?: boolean;
+  count?: number;
+};
+export function consumption(rows: PowerRow[], from: number, to: number) {
+  let kwh = 0,
+    ms = 0,
+    peak = 0;
+  for (let i = 1; i < rows.length; i++) {
+    const a = rows[i - 1],
+      b = rows[i],
+      dt = b.ts - a.ts;
+    if (dt <= 0 || dt > continuity || a.kw == null || (!a.flat && b.kw == null))
+      continue;
+    const l = Math.max(a.ts, from),
+      r = Math.min(b.ts, to);
+    if (l >= r) continue;
+    const slope = a.flat ? 0 : (b.kw! - a.kw) / dt;
+    const left = a.kw + slope * (l - a.ts),
+      right = a.kw + slope * (r - a.ts);
+    kwh += ((left + right) * 0.5 * (r - l)) / 3600000;
+    ms += r - l;
+    peak = Math.max(peak, left, right);
+  }
+  return {
+    kwh: ms ? kwh : null,
+    ms,
+    peak: ms ? peak : null,
+    avg: ms ? (kwh * 3600000) / ms : null,
+  };
 }
