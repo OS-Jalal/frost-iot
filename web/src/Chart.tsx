@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 import { useText } from "./text";
 
-export type Datum = { ts: number; value: number | null; min?: number | null; max?: number | null };
+export type Datum = { ts: number; value: number | null; min?: number | null; max?: number | null; alt?: number | null };
 
 /** Line with a min-max band. Missing buckets break the line instead of being interpolated. */
-export function Chart({ data, limits = [], unit, label, height = 240, floor }: {
-  data: Datum[]; limits?: number[]; unit: string; label: string; height?: number; floor?: number;
+export function Chart({ data, limits = [], unit, label, altLabel, height = 240, floor }: {
+  data: Datum[]; limits?: number[]; unit: string; label: string; altLabel?: string; height?: number; floor?: number;
 }) {
   const { num, clock, stamp, dayName, t } = useText();
   const [node, box] = useState<HTMLDivElement | null>(null);
@@ -18,7 +18,7 @@ export function Chart({ data, limits = [], unit, label, height = 240, floor }: {
     return () => observer.disconnect();
   }, [node]);
 
-  const values = data.flatMap((d) => [d.value, d.min, d.max]).filter((v): v is number => v != null);
+  const values = data.flatMap((d) => [d.value, d.min, d.max, d.alt]).filter((v): v is number => v != null);
   const all = [...values, ...limits];
   const lo = floor ?? Math.floor(Math.min(...all) - 1);
   const hi = floor != null ? 100 : Math.ceil(Math.max(...all) + 1);
@@ -65,6 +65,7 @@ export function Chart({ data, limits = [], unit, label, height = 240, floor }: {
             <span className="key line">{label}</span>
             {data.some((d) => d.min != null) && <span className="key band">{t("spread")}</span>}
             {limits.length > 0 && <span className="key limit">{t("limit")}</span>}
+            {altLabel && <span className="key alt">{altLabel}</span>}
           </>
         )}
       </figcaption>
@@ -101,6 +102,7 @@ export function Chart({ data, limits = [], unit, label, height = 240, floor }: {
               ? <circle key={i} className="dot" cx={x(run[0].ts)} cy={y(run[0].value!)} r="2" />
               : <path key={i} className="trace" d={line(run)} />,
           )}
+          {altLabel && <path className="model" d={data.filter((d) => d.alt != null).map((d, i) => `${i ? "L" : "M"}${x(d.ts)} ${y(d.alt!)}`).join("")} />}
           {chosen && <line className="cursor" x1={x(chosen.ts)} x2={x(chosen.ts)} y1={top} y2={height - bottom} />}
           {chosen?.value != null && <circle className="dot" cx={x(chosen.ts)} cy={y(chosen.value)} r="4" />}
         </svg>

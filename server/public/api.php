@@ -37,10 +37,15 @@ try {
         $chat = $message['chat'] ?? [];
         $update = $body['update_id'] ?? null;
         if ($update !== null && isset($chat['id']) && ($chat['type'] ?? 'private') === 'private') {
-            $seen = $db->get('updates', []);
-            if (!in_array($update, $seen, true)) {
-                (new Bot($db, $config, $bale->send(...)))->command((int) $chat['id'], (string) ($message['text'] ?? ''), time());
+            // Recorded before handling, so a retry after a slow reply does not run the command twice.
+            $fresh = $db->tx(function () use ($db, $update) {
+                $seen = $db->get('updates', []);
+                if (in_array($update, $seen, true)) return false;
                 $db->put('updates', array_slice([...$seen, $update], -300));
+                return true;
+            });
+            if ($fresh) {
+                (new Bot($db, $config, $bale->send(...)))->command((int) $chat['id'], (string) ($message['text'] ?? ''), time());
             }
         }
         reply(200, ['ok' => true]);
@@ -77,6 +82,12 @@ try {
     if ($route === 'login' && $result['status'] === 200) {
         session_regenerate_id(true);
         $_SESSION['uid'] = $result['body']['user']['id'];
+    }
+    if (isset($result['body']['file'])) {
+        header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        header('Content-Disposition: attachment; filename="frost-' . date('Y-m-d') . '.xlsx"');
+        echo $result['body']['file'];
+        exit;
     }
     if (isset($result['body']['csv'])) {
         header('Content-Type: text/csv; charset=utf-8');

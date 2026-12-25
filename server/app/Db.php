@@ -6,7 +6,8 @@ use PDO;
 
 final class Db
 {
-    private const SCHEMA = <<<'SQL'
+    /** Per device. */
+    private const DATA = <<<'SQL'
     create table if not exists samples(ts integer primary key, a real, b real, c real, d real, e real);
     create table if not exists kv(k text primary key, v text not null);
     create table if not exists events(
@@ -15,6 +16,11 @@ final class Db
         ack_by text, ack_at integer, note text);
     create unique index if not exists events_open on events(type) where ended is null;
     create index if not exists events_started on events(started);
+    create table if not exists runs(ts integer primary key, ms integer not null, ok integer not null, error text);
+    SQL;
+
+    /** One copy, in the main database. */
+    private const SHARED = <<<'SQL'
     create table if not exists outbox(
         id integer primary key, chat_id integer not null, body text not null,
         created integer not null, attempts integer not null default 0);
@@ -23,12 +29,12 @@ final class Db
         id integer primary key, username text not null unique collate nocase,
         password text not null, role text not null check(role in ('admin','viewer')));
     create table if not exists attempts(k text not null, ts integer not null);
-    create table if not exists runs(ts integer primary key, ms integer not null, ok integer not null, error text);
+    create table if not exists push(endpoint text primary key, user_id integer not null);
     SQL;
 
     private function __construct(private PDO $pdo) {}
 
-    public static function open(string $path): self
+    public static function open(string $path, ?string $shared = null): self
     {
         if ($path !== ':memory:' && !is_dir(dirname($path))) mkdir(dirname($path), 0700, true);
         $pdo = new PDO('sqlite:' . $path, null, null, [
@@ -37,8 +43,12 @@ final class Db
         ]);
         $pdo->exec('pragma busy_timeout = 5000');
         if ($path !== ':memory:') $pdo->exec('pragma journal_mode = WAL');
-        $pdo->exec(self::SCHEMA);
-        return new self($pdo);
+        $pdo->exec(self::DATA);
+        if ($shared === null) $pdo->exec(self::SHARED);
+        $db = new self($pdo);
+        // Unqualified names such as "subscribers" then resolve to the main database.
+        if ($shared !== null) $db->run('attach database ? as shared', [$shared]);
+        return $db;
     }
 
     public function run(string $sql, array $params = []): \PDOStatement

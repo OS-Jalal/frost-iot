@@ -30,6 +30,18 @@ const dict = {
   useHumidity: ["نمایش رطوبت (کانال E)", "Show humidity (channel E)"], running_w: ["توان هنگام کار (وات)", "Running power (W)"], idle_w: ["توان استراحت (وات)", "Idle power (W)"],
   periodic_report: ["گزارش ۲۰ دقیقه‌ای در ربات", "20-minute report in the bot"], users: ["کاربران", "Users"], role: ["نقش", "Role"], admin: ["مدیر", "Admin"], viewer: ["بیننده", "Viewer"], addUser: ["افزودن کاربر", "Add user"], remove: ["حذف", "Remove"],
   system: ["وضعیت سامانه", "System status"], cron: ["بررسی‌های موفق ۲۴ ساعت", "Successful checks, 24 h"], stored: ["نمونه‌ی ذخیره‌شده", "Stored readings"], subscribers: ["مشترکان ربات", "Bot subscribers"], lastError: ["آخرین خطا", "Last error"],
+  sawtooth: ["تحلیل دندان‌اره‌ای", "Sawtooth analysis"], model: ["مدل", "Model"], noCycles: ["برای برازش مدل هنوز چرخه‌ی کافی دیده نشده است.", "Not enough cycles to fit a model yet."],
+  period: ["دوره‌ی هر چرخه", "Cycle period"], fallTime: ["زمان سرد شدن", "Cooling time"], riseTime: ["زمان گرم شدن", "Warming time"], fitQuality: ["انطباق مدل", "Fit quality"], percent: ["٪", "%"],
+  modelPoor: ["مدل دندان‌اره‌ای الان با داده نمی‌خواند، برای همین خط آن نشان داده نمی‌شود.", "The sawtooth model does not match the data right now, so its line is hidden."],
+  hourly: ["جدول ساعتی", "Hour by hour"], flat: ["نمای دوبعدی", "2D view"], excel: ["دانلود Excel", "Download Excel"],
+  behaviour: ["تشخیص رفتار غیرعادی", "Unusual behaviour"], duty_limit: ["حد کارکرد کمپرسور در ۶ ساعت (٪)", "Compressor running limit over 6 h (%)"], no_cycle_minutes: ["هشدار نبود سرمایش بعد از (دقیقه)", "Alert when no cooling for (minutes)"], jump_rise: ["ثبت جهش دما از (درجه در ۶ دقیقه)", "Log a jump from (degrees in 6 min)"],
+  "type.overwork": ["کمپرسور پرکار", "Compressor overworking"], "type.nocycle": ["سرمایش دیده نمی‌شود", "No cooling seen"], "type.jump": ["جهش سریع دما (دیفراست یا در)", "Fast rise (defrost or door)"],
+  notifications: ["اعلان روی این گوشی یا کامپیوتر", "Notifications on this device"], pushOn: ["روشن کردن اعلان", "Turn notifications on"], pushOff: ["خاموش کردن اعلان", "Turn notifications off"],
+  pushUnsupported: ["این مرورگر اعلان را پشتیبانی نمی‌کند. در آیفون اول سایت را به صفحه‌ی اصلی اضافه کنید.", "This browser does not support notifications. On iPhone, add the site to the Home Screen first."],
+  pushNote: ["به HTTPS و دسترسی سرور به سرویس اعلان مرورگر (گوگل، اپل یا موزیلا) نیاز دارد. ربات بله مسیر اصلی هشدار بماند.", "Needs HTTPS and the server must reach the browser's push service (Google, Apple or Mozilla). Keep the Bale bot as the main alert path."],
+  denied: ["اجازه‌ی اعلان داده نشد. از تنظیمات مرورگر فعالش کنید.", "Permission was not granted. Enable it in the browser settings."], pushFailed: ["اعلان فعال نشد. دوباره امتحان کنید.", "Could not enable notifications. Try again."],
+  devices: ["دستگاه‌ها", "Devices"], deviceId: ["شماره‌ی دستگاه در Hiva", "Device number in Hiva"], addDevice: ["افزودن دستگاه", "Add device"],
+  device: ["شماره‌ی دستگاه نامعتبر یا تکراری است.", "Invalid or duplicate device number."], unreachable: ["از این شماره داده‌ای دریافت نشد.", "No data received for that number."],
   theme: ["تغییر پوسته", "Switch theme"], language: ["English", "فارسی"], loading: ["در حال دریافت…", "Loading…"], viewerOnly: ["فقط مدیر می‌تواند تنظیمات را تغییر دهد.", "Only an admin can change settings."],
 } satisfies Record<string, [string, string]>;
 

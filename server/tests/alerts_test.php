@@ -25,7 +25,7 @@ test('brief spike opens nothing', function () {
     step($db, T0 + 120, 9.0);
     step($db, T0 + 240, 7.0);
     step($db, T0 + 360, 9.0);
-    same(0, count(events($db)));
+    same([], array_values(array_diff(array_column(events($db), 'type'), ['jump'])));
 });
 test('sustained high opens one event, reminds, then resolves', function () {
     $db = db();

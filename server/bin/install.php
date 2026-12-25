@@ -11,6 +11,7 @@ try {
     if (PHP_VERSION_ID < 80100 || !extension_loaded('pdo_sqlite') || !extension_loaded('curl')) throw new Exception('missing');
     if (!extension_loaded('gd')) echo "Warning: gd is missing, the bot graph will not work.\n";
     $config = config();
+    if (!extension_loaded('openssl')) echo "Warning: openssl is missing, phone notifications will not work.\n";
     $step = 'database';
     Db::open($config['db']);
     $step = 'data host';

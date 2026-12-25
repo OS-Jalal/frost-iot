@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { useApi, type History, type Live, type Stats } from "../api";
 import { Chart } from "../Chart";
+import { Sawtooth } from "../Analysis";
+import { Hourly } from "../Hourly";
 import { useText } from "../text";
 
 const RANGES = { h6: 6 * 3600, h24: 86400, d7: 7 * 86400, d30: 30 * 86400 };
@@ -39,6 +41,8 @@ export default function Charts() {
         <Chart height={170} floor={0} label={t("compressor")} unit="%" data={points.map((p) => ({ ts: p.ts, value: p.duty }))} />
         <p className="hint">{t("estimated")}</p>
       </section>
+      {device && RANGES[range] <= 2 * 86400 && <Sawtooth {...params} low={device.low} high={device.high} />}
+      {RANGES[range] <= 7 * 86400 && <Hourly {...params} />}
       {points.some((p) => p.rh != null) && (
         <section className="panel">
           <h2>{t("humidity")}</h2>

@@ -3,7 +3,7 @@ declare(strict_types=1);
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 require __DIR__ . '/../app/bootstrap.php';
 
-use Frost\{Bale, Bot, Db, Hiva, Ingest};
+use Frost\{Bale, Bot, Db, Devices, Hiva, Ingest, Push};
 
 $config = config();
 $db = Db::open($config['db']);
@@ -12,11 +12,22 @@ if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) exit(0); // previous run still b
 
 try {
     $now = time();
-    Ingest::run($db, Hiva::fetch(...), $config['device_id'], $now);
-    if ($config['bale_token'] !== '') {
-        Bot::schedule($db, $now);
-        (new Bot($db, $config, (new Bale($config['bale_token']))->send(...)))->flush($now);
+    $notify = false;
+    $bot = $config['bale_token'] !== '' ? new Bot($db, $config, (new Bale($config['bale_token']))->send(...)) : null;
+    foreach (Devices::ids($db, $config) as $id) {
+        // One failing device must not stop monitoring of the others.
+        try {
+            $device = Devices::open($db, $config, $id);
+            $notify = Ingest::run($device, Hiva::fetch(...), $id, $now) || $notify;
+            // Deliver right away, so a slow second device cannot hold back this one's alert.
+            $bot?->flush($now);
+            if ($bot) Bot::schedule($device, $id, $now);
+        } catch (Throwable $e) {
+            fwrite(STDERR, "frost cron ($id): " . $e->getMessage() . "\n");
+        }
     }
+    $bot?->flush($now);
+    if ($notify) Push::notify($db, $config, $now); // last: Bale is the main alert path
 } catch (Throwable $e) {
     fwrite(STDERR, 'frost cron: ' . $e->getMessage() . "\n");
     exit(1);

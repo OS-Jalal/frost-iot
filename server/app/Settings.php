@@ -12,11 +12,13 @@ final class Settings
         'channel' => 'c', 'divisor' => 100, 'humidity' => false,
         'running_w' => 180.0, 'idle_w' => 8.0,
         'periodic_report' => true,
+        'duty_limit' => 60, 'no_cycle_minutes' => 120, 'jump_rise' => 2.0,
     ];
     private const RANGES = [
         'low' => [-55, 85], 'high' => [-55, 85], 'critical_margin' => [0.5, 20],
         'alert_delay' => [0, 3600], 'reminder' => [300, 86400],
         'running_w' => [1, 100000], 'idle_w' => [0, 100000],
+        'duty_limit' => [10, 100], 'no_cycle_minutes' => [30, 720], 'jump_rise' => [0.5, 20],
     ];
 
     public static function all(Db $db): array

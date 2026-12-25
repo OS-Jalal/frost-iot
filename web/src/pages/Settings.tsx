@@ -1,10 +1,13 @@
 import { useState } from "react";
-import { request, useApi, ApiError, type Settings as Values, type User } from "../api";
+import { request, useApi, ApiError, type DeviceInfo, type Settings as Values, type User } from "../api";
+import { DeviceList } from "../DeviceList";
+import { Notifications } from "../Notifications";
 import { useText } from "../text";
 
 type Field = [key: string, type: "text" | "number" | "check" | "select", label?: string, options?: (string | number)[]];
 const GENERAL: Field[] = [["name", "text"], ["place", "text"], ["low", "number", "lowLimit"], ["high", "number", "highLimit"],
   ["critical_margin", "number"], ["alert_delay", "number"], ["reminder", "number"], ["periodic_report", "check"]];
+const BEHAVIOUR: Field[] = [["duty_limit", "number"], ["no_cycle_minutes", "number"], ["jump_rise", "number"]];
 const SENSOR: Field[] = [["channel", "select", "channel", ["c", "d"]], ["divisor", "select", "divisor", [1, 10, 100, 1000]],
   ["running_w", "number"], ["idle_w", "number"], ["humidity", "check", "useHumidity"]];
 
@@ -76,7 +79,7 @@ function Users() {
   );
 }
 
-export default function Settings({ user }: { user: User }) {
+export default function Settings({ user, devices, devicesChanged }: { user: User; devices: DeviceInfo[]; devicesChanged: () => void }) {
   const { t, num, stamp } = useText();
   const settings = useApi<{ settings: Values }>("settings");
   const health = useApi<{ runs: { total: number; ok: number }; lastError: string | null; lastSample: number | null; samples: number; subscribers: number }>("health", {}, 30000).data;
@@ -87,8 +90,11 @@ export default function Settings({ user }: { user: User }) {
     <>
       {!admin && <p className="banner">{t("viewerOnly")}</p>}
       <div className="columns">
-        <SettingsForm title={t("general")} fields={GENERAL} values={values} admin={admin} done={settings.reload} />
+        <SettingsForm title={t("general")} fields={GENERAL} values={values} admin={admin} done={() => { settings.reload(); devicesChanged(); }} />
+        <SettingsForm title={t("behaviour")} fields={BEHAVIOUR} values={values} admin={admin} done={settings.reload} />
         <SettingsForm title={t("sensor")} fields={SENSOR} values={values} admin={admin} done={settings.reload} />
+        <Notifications />
+        {admin && <DeviceList devices={devices} changed={devicesChanged} />}
         {admin && <Users />}
         <section className="panel">
           <h2>{t("system")}</h2>

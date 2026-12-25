@@ -21,12 +21,20 @@ export type History = { from: number; to: number; bucket: number; points: Point[
 export type Report = { days: (Stats & { date: number; events: number })[]; total: Stats };
 export type Settings = Record<string, string | number | boolean>;
 
+export type DeviceInfo = { id: string; name: string };
+
+let device = "";
+/** All data requests are for this device; empty means the primary one. */
+export const selectDevice = (id: string) => { device = id; };
+export const deviceQuery = () => (device ? "&device=" + encodeURIComponent(device) : "");
+
 export class ApiError extends Error {
   constructor(public status: number, public code: string) { super(code); }
 }
 
 export async function request<T>(method: string, route: string, params: Record<string, string | number> = {}, body?: unknown): Promise<T> {
   const query = new URLSearchParams({ r: route });
+  if (device && !['users', 'devices', 'push', 'me', 'login', 'logout', 'setup'].includes(route)) query.set("device", device);
   for (const [k, v] of Object.entries(params)) query.set(k, String(v));
   let response: Response;
   try {

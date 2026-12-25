@@ -59,3 +59,4 @@ server/public/favicon.svg
 server/public/manifest.webmanifest
 server/public/*.woff2
 server/public/Vazirmatn-LICENSE.txt
+server/public/sw.js

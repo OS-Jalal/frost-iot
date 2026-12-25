@@ -5,8 +5,11 @@ namespace Frost;
 /** One cron pass: fetch, store, evaluate. */
 final class Ingest
 {
-    /** @param callable(string):array $fetch */
-    public static function run(Db $db, callable $fetch, string $device, int $now): void
+    /**
+     * @param callable(string):array $fetch
+     * @return bool true when something new deserves a notification
+     */
+    public static function run(Db $db, callable $fetch, string $device, int $now): bool
     {
         $started = microtime(true);
         $errors = [];
@@ -28,10 +31,11 @@ final class Ingest
         } catch (\Throwable $e) {
             $errors[] = 'archive: ' . $e->getMessage();
         }
-        Alerts::evaluate($db, Settings::all($db), $now, $apiOk);
+        $notify = Alerts::evaluate($db, Settings::all($db), $now, $apiOk);
         $db->run('delete from runs where ts < ?', [$now - 30 * 86400]);
         $db->run('insert or replace into runs(ts, ms, ok, error) values (?, ?, ?, ?)',
             [$now, (int) round((microtime(true) - $started) * 1000), (int) !$errors, implode('; ', $errors) ?: null]);
+        return $notify;
     }
 
     private static function archive(callable $fetch, string $device, int $rows, int $now): array

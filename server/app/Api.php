@@ -10,12 +10,22 @@ final class Api
         // "METHOD route" => minimum role (null = public)
         'POST setup' => null, 'POST login' => null,
         'GET me' => 'viewer', 'GET live' => 'viewer', 'GET history' => 'viewer', 'GET stats' => 'viewer',
-        'GET report' => 'viewer', 'GET events' => 'viewer', 'POST ack' => 'viewer', 'GET export' => 'viewer',
+        'GET report' => 'viewer', 'GET hourly' => 'viewer', 'GET samples' => 'viewer', 'GET events' => 'viewer', 'POST ack' => 'viewer', 'GET export' => 'viewer',
         'GET settings' => 'viewer', 'PUT settings' => 'admin', 'GET health' => 'viewer',
         'GET users' => 'admin', 'POST users' => 'admin', 'DELETE users' => 'admin',
+        'GET push' => 'viewer', 'POST push' => 'viewer', 'DELETE push' => 'viewer',
+        'GET devices' => 'viewer', 'POST devices' => 'admin', 'DELETE devices' => 'admin',
     ];
 
-    public function __construct(private Db $db, private array $config, private string $ip, private int $now) {}
+    private Db $main;
+    /** @var callable(string):array */
+    private $fetch;
+
+    public function __construct(private Db $db, private array $config, private string $ip, private int $now, ?callable $fetch = null)
+    {
+        $this->main = $db;
+        $this->fetch = $fetch ?? Hiva::fetch(...);
+    }
 
     public function handle(string $method, string $route, array $query, array $body, ?array $user): array
     {
@@ -25,6 +35,13 @@ final class Api
         if ($need !== null && $user === null) return self::error(401, 'login_required');
         if ($need === 'admin' && $user['role'] !== 'admin') return self::error(403, 'admin_only');
         try {
+            // Data routes read the selected device; accounts and devices always use the main database.
+            $this->db = $this->main;
+            if (isset($query['device']) && !str_ends_with($route, 'users') && $route !== 'devices' && $route !== 'push') {
+                $ids = Devices::ids($this->main, $this->config);
+                if (!in_array($query['device'], $ids, true)) return self::error(404, 'no_device');
+                $this->db = Devices::open($this->main, $this->config, $query['device']);
+            }
             return match ($key) {
                 'POST setup' => $this->setup($body),
                 'POST login' => $this->login($body),
@@ -33,6 +50,8 @@ final class Api
                 'GET history' => $this->history($query),
                 'GET stats' => $this->stats($query),
                 'GET report' => $this->report($query),
+                'GET hourly' => $this->hourly($query),
+                'GET samples' => $this->samples($query),
                 'GET events' => $this->events($query),
                 'POST ack' => $this->ack($body, $user),
                 'GET export' => $this->export($query),
@@ -42,6 +61,13 @@ final class Api
                 'GET users' => self::ok(['users' => $this->db->all('select id, username, role from users order by id')]),
                 'POST users' => $this->addUser($body),
                 'DELETE users' => $this->deleteUser($query),
+                'GET push' => self::ok(['key' => Push::keys($this->main)['public']]),
+                'POST push' => $this->subscribe($body, $user),
+                'DELETE push' => $this->unsubscribe($body, $user),
+                'GET devices' => $this->devices(),
+                'POST devices' => $this->addDevice($body),
+                'DELETE devices' => Devices::remove($this->main, $this->config, self::text($query, 'id'))
+                    ? self::ok(['removed' => true]) : self::error(409, 'primary_device'),
             };
         } catch (\InvalidArgumentException $e) {
             return self::error(400, $e->getMessage());
@@ -193,6 +219,7 @@ final class Api
     private function export(array $query): array
     {
         [$from, $to] = $this->range($query);
+        if (($query['format'] ?? '') === 'xlsx') return $this->workbook($from, $to);
         $csv = "\xEF\xBB\xBFtimestamp_utc,tehran,temp_C,humidity_percent,compressor_estimate\r\n";
         foreach ($this->series($from, $to, Settings::all($this->db)) as $p) {
             if ($p['ts'] < $from || $p['ts'] > $to) continue;
@@ -202,6 +229,52 @@ final class Api
             ]) . "\r\n";
         }
         return self::ok(['csv' => $csv]);
+    }
+
+    private function workbook(int $from, int $to): array
+    {
+        $s = Settings::all($this->db);
+        $series = $this->series($from, $to, $s);
+        $readings = [['Tehran time', 'Temperature C', 'Humidity %', 'Compressor (estimate)']];
+        $days = [];
+        foreach ($series as $p) {
+            if ($p['ts'] < $from || $p['ts'] > $to) continue;
+            $readings[] = [date('Y-m-d H:i:s', $p['ts']), $p['t'], $p['rh'], $p['on'] === null ? null : (int) $p['on']];
+            $days[date('Y-m-d', $p['ts'])][] = $p;
+        }
+        $summary = [['Date', 'Lowest C', 'Average C', 'Highest C', 'Minutes out of range', 'Running %', 'kWh (estimate)', 'Readings']];
+        foreach ($days as $date => $slice) {
+            $st = Analysis::stats($slice, $slice[0]['ts'], $slice[count($slice) - 1]['ts'], $s);
+            $summary[] = [$date, $st['min'], round($st['avg'], 2), $st['max'],
+                $st['outside'] === null ? null : round($st['outside'] / 60, 1),
+                $st['duty'] === null ? null : round($st['duty'], 1),
+                $st['kwh'] === null ? null : round($st['kwh'], 4), $st['samples']];
+        }
+        return self::ok(['file' => Xlsx::build(['Daily' => $summary, 'Readings' => $readings])]);
+    }
+
+    private function hourly(array $query): array
+    {
+        [$from, $to] = $this->range($query);
+        if ($to - $from > 7 * self::DAY) throw new \InvalidArgumentException('range');
+        $s = Settings::all($this->db);
+        $series = $this->series($from, $to, $s);
+        $hours = [];
+        // Tehran is UTC+03:30, so local hours begin at half past in UTC.
+        for ($start = intdiv($from + 12600, 3600) * 3600 - 12600; $start <= $to; $start += 3600) {
+            $end = min($start + 3599, $to);
+            $slice = array_values(array_filter($series, fn ($p) => $p['ts'] >= $start - Analysis::GAP && $p['ts'] <= $end + Analysis::GAP));
+            $hours[] = ['ts' => $start] + Analysis::stats($slice, $start, $end, $s);
+        }
+        return self::ok(['hours' => array_values($hours)]);
+    }
+
+    private function samples(array $query): array
+    {
+        [$from, $to] = $this->range($query);
+        if ($to - $from > 2 * self::DAY) throw new \InvalidArgumentException('range');
+        $rows = array_filter($this->series($from, $to, Settings::all($this->db)), fn ($p) => $p['ts'] >= $from && $p['ts'] <= $to);
+        return self::ok(['samples' => array_values($rows)]);
     }
 
     private function health(): array
@@ -217,6 +290,37 @@ final class Api
             'queued' => (int) $this->db->value('select count(*) from outbox'),
             'subscribers' => (int) $this->db->value('select count(*) from subscribers'),
         ]);
+    }
+
+    private function subscribe(array $body, array $user): array
+    {
+        $endpoint = self::text($body, 'endpoint');
+        if (!Push::allowed($endpoint)) throw new \InvalidArgumentException('endpoint');
+        $this->main->run('insert or replace into push(endpoint, user_id) values (?, ?)', [$endpoint, $user['id']]);
+        // A handful of devices per account is plenty.
+        $this->main->run('delete from push where user_id = ? and rowid not in
+            (select rowid from push where user_id = ? order by rowid desc limit 10)', [$user['id'], $user['id']]);
+        return self::ok(['subscribed' => true]);
+    }
+
+    private function unsubscribe(array $body, array $user): array
+    {
+        $this->main->run('delete from push where endpoint = ? and user_id = ?', [self::text($body, 'endpoint'), $user['id']]);
+        return self::ok(['subscribed' => false]);
+    }
+
+    private function devices(): array
+    {
+        $list = array_map(fn ($id) => [
+            'id' => $id, 'name' => Settings::all(Devices::open($this->main, $this->config, $id))['name'],
+        ], Devices::ids($this->main, $this->config));
+        return self::ok(['devices' => $list]);
+    }
+
+    private function addDevice(array $body): array
+    {
+        Devices::add($this->main, $this->config, self::text($body, 'id'), $this->fetch, $this->now);
+        return self::ok(['created' => true]);
     }
 
     private function addUser(array $body): array
@@ -235,6 +339,7 @@ final class Api
                 return self::error(409, 'last_admin');
             }
             $this->db->run('delete from users where id = ?', [$id]);
+            $this->db->run('delete from push where user_id = ?', [$id]);
             return self::ok(['deleted' => true]);
         });
     }

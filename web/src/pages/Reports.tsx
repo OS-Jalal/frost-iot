@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { Download, Printer } from "lucide-react";
-import { useApi, type Report } from "../api";
+import { Download, FileSpreadsheet, Printer } from "lucide-react";
+import { deviceQuery, useApi, type Report } from "../api";
 import { useText } from "../text";
 
 export default function Reports() {
@@ -19,7 +19,8 @@ export default function Reports() {
         <div className="segmented" role="group">
           {(["day", "week", "month"] as const).map((k) => <button key={k} aria-pressed={k === period} onClick={() => pick(k)}>{t(k)}</button>)}
         </div>
-        {csvFrom && <a className="button" href={`api.php?r=export&from=${csvFrom}`}><Download />{t("csv")}</a>}
+        {csvFrom && <a className="button" href={`api.php?r=export&from=${csvFrom}${deviceQuery()}`}><Download />{t("csv")}</a>}
+        {csvFrom && <a className="button" href={`api.php?r=export&format=xlsx&from=${csvFrom}${deviceQuery()}`}><FileSpreadsheet />{t("excel")}</a>}
         <button onClick={() => window.print()}><Printer />{t("print")}</button>
       </div>
       {!data ? <p className="empty">{failed ? error(failed) : t("loading")}</p> : (

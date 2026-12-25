@@ -6,12 +6,15 @@ namespace Frost;
 final class Analysis
 {
     public const GAP = 180;
+    /** A "cooling" state not confirmed by a new drop for this long is no longer known. */
+    private const HOLD = 600;
 
     /** @return list<array{ts:int,t:float,rh:?float,on:?bool}> */
     public static function series(array $rows, array $s): array
     {
         $out = [];
         $prevTs = null; // timestamp of the last *valid* sample, null after a fault
+        $dropAt = 0; // when cooling was last seen
         foreach ($rows as $row) {
             $raw = $row[$s['channel']] ?? null;
             $t = Sensor::celsius($raw === null ? null : (float) $raw, (float) $s['divisor']);
@@ -26,6 +29,8 @@ final class Analysis
             if ($i >= 0 && $prevTs === $out[$i]['ts'] && $point['ts'] - $prevTs <= self::GAP) {
                 $diff = $t - $out[$i]['t'];
                 $carried = $i > 0 && $out[$i]['ts'] - $out[$i - 1]['ts'] <= self::GAP ? $out[$i - 1]['on'] : null;
+                if ($diff <= -0.12) $dropAt = $point['ts'];
+                elseif ($carried === true && $point['ts'] - $dropAt > self::HOLD) $carried = null;
                 $out[$i]['on'] = $diff <= -0.12 ? true : ($diff >= 0.05 ? false : $carried);
             }
             $out[] = $point;

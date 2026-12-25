@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { House, ChartSpline, Bell, FileText, Settings as Gear, Sun, Moon, LogOut } from "lucide-react";
-import { request, type User } from "./api";
+import { request, selectDevice, type DeviceInfo, type User } from "./api";
+import { dropPush, syncPush } from "./Notifications";
 import { makeText, TextContext, type Lang } from "./text";
 import Home from "./pages/Home";
 import Charts from "./pages/Charts";
@@ -22,6 +23,15 @@ export default function App() {
   const [lang, setLang] = useState<Lang>(() => (stored("frost.lang") === "en" ? "en" : "fa"));
   const [dark, setDark] = useState(() => (stored("frost.theme") ?? (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark")) === "dark");
   const text = useMemo(() => makeText(lang), [lang]);
+  const [devices, setDevices] = useState<DeviceInfo[]>([]);
+  const [device, setDevice] = useState("");
+  // Set during render so that pages mounted in this pass already request the right device.
+  selectDevice(device);
+  const loadDevices = () => request<{ devices: DeviceInfo[] }>("GET", "devices").then((r) => {
+    setDevices(r.devices);
+    setDevice((current) => (r.devices.slice(1).some((d) => d.id === current) ? current : ""));
+  }, () => {});
+  useEffect(() => { if (user) { void loadDevices(); syncPush().catch(() => {}); } }, [user]);
 
   useEffect(() => {
     request<{ user: User }>("GET", "me").then((r) => setUser(r.user), () => setUser(null));
@@ -64,16 +74,23 @@ export default function App() {
           <div className="content">
             <header>
               <h2>{page === "home" ? "" : text.t(page)}</h2>
+              {devices.length > 1 && (
+                <select className="devicePick" aria-label={text.t("devices")} value={device || devices[0].id}
+                  onChange={(e) => setDevice(e.target.value === devices[0].id ? "" : e.target.value)}>
+                  {devices.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                </select>
+              )}
               {tools}
               <button aria-label={text.t("signOut")} title={text.t("signOut")}
-                onClick={async () => { await request("POST", "logout").catch(() => {}); setUser(null); }}><LogOut /></button>
+                onClick={async () => { await dropPush().catch(() => {}); await request("POST", "logout").catch(() => {}); setUser(null); }}><LogOut /></button>
             </header>
-            <main>
+            {/* Remounting on a device change drops everything that belonged to the previous one. */}
+            <main key={device}>
               {page === "home" && <Home openEvents={() => go("events")} />}
               {page === "charts" && <Charts />}
               {page === "events" && <Events />}
               {page === "reports" && <Reports />}
-              {page === "settings" && <Settings user={user} />}
+              {page === "settings" && <Settings user={user} devices={devices} devicesChanged={loadDevices} />}
             </main>
           </div>
         </div>

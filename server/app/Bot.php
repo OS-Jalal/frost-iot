@@ -43,26 +43,43 @@ final class Bot
             return;
         }
         if ($code !== '' && !$known) { $this->reply($chat, 'ابتدا با کد دسترسی عضو شوید: /start CODE'); return; }
-        $s = Settings::all($this->db);
         match ($cmd) {
-            'status', 'live' => $this->reply($chat, self::status($this->db, $s, $now)),
-            'report' => $this->reply($chat, self::report($this->db, $s, $now)),
-            'graph' => $this->reply($chat, 'دمای سه ساعت اخیر', Graph::png($this->db, $s, $now)),
-            'health' => $this->reply($chat, $this->health($now)),
-            'range' => $this->reply($chat, "محدوده {$s['low']} تا {$s['high']} درجه · بحرانی بیش از {$s['critical_margin']} درجه خارج از محدوده"),
+            'status', 'live', 'report', 'graph', 'health', 'range' => $this->each($chat, $cmd, $now),
             default => $this->reply($chat, $this->help()),
         };
     }
 
+    /** Device commands answer once per configured device. */
+    private function each(int $chat, string $cmd, int $now): void
+    {
+        foreach (Devices::ids($this->db, $this->config) as $id) {
+            $db = Devices::open($this->db, $this->config, $id);
+            $s = Settings::all($db);
+            $name = $s['name'] . "\n";
+            match ($cmd) {
+                'status', 'live' => $this->reply($chat, $name . self::status($db, $s, $now)),
+                'report' => $this->reply($chat, $name . self::report($db, $s, $now)),
+                'graph' => $this->reply($chat, $s['name'] . ' · دمای سه ساعت اخیر', Graph::png($db, $s, $now)),
+                'health' => $this->reply($chat, $name . self::health($db, $now)),
+                'range' => $this->reply($chat, $name . "محدوده {$s['low']} تا {$s['high']} درجه · بحرانی بیش از {$s['critical_margin']} درجه خارج از محدوده"),
+            };
+        }
+    }
+
+    /** Alerts go before periodic reports, and one run never blocks the next check for long. */
     public function flush(int $now): void
     {
+        $deadline = microtime(true) + 30;
         $this->db->run('delete from outbox where attempts >= ? or created < ?', [self::MAX_ATTEMPTS, $now - 86400]);
-        foreach ($this->db->all('select * from outbox order by id limit 40') as $m) {
+        $queue = $this->db->all("select * from outbox
+            order by (body like 'graph:%' or body like '%گزارش ۲۰ دقیقه%'), id limit 40");
+        foreach ($queue as $m) {
+            if (microtime(true) > $deadline) break;
             try {
-                if (str_starts_with($m['body'], 'graph:')) {
-                    $at = (int) substr($m['body'], 6);
-                    ($this->send)((int) $m['chat_id'], 'دمای سه ساعت اخیر',
-                        Graph::png($this->db, Settings::all($this->db), $at));
+                if (preg_match('/^graph:(?:(\d+):)?(\d+)$/D', $m['body'], $g)) {
+                    $db = Devices::open($this->db, $this->config, $g[1] !== '' ? $g[1] : Devices::ids($this->db, $this->config)[0]);
+                    $s = Settings::all($db);
+                    ($this->send)((int) $m['chat_id'], $s['name'] . ' · دمای سه ساعت اخیر', Graph::png($db, $s, (int) $g[2]));
                 } else {
                     ($this->send)((int) $m['chat_id'], $m['body'], null);
                 }
@@ -74,15 +91,15 @@ final class Bot
     }
 
     /** The scheduled 20-minute report at minutes 10, 30 and 50, once per slot. */
-    public static function schedule(Db $db, int $now): void
+    public static function schedule(Db $db, string $device, int $now): void
     {
         $s = Settings::all($db);
         $slot = intdiv($now, 300) * 300;
         if (!$s['periodic_report'] || !in_array(date('i', $slot), ['10', '30', '50'], true)) return;
-        $db->tx(function () use ($db, $s, $slot, $now) {
+        $db->tx(function () use ($db, $s, $slot, $now, $device) {
             if ($db->get('report_slot', 0) === $slot) return;
             $db->put('report_slot', $slot);
-            foreach ([self::report($db, $s, $now), "graph:$now"] as $body) {
+            foreach ([$s['name'] . "\n" . self::report($db, $s, $now), "graph:$device:$now"] as $body) {
                 $db->run('insert into outbox(chat_id, body, created) select chat_id, ?, ? from subscribers', [$body, $now]);
             }
         });
@@ -106,6 +123,10 @@ final class Bot
         if (!$series) return 'هنوز نمونه‌ای ذخیره نشده است.';
         $last = $series[count($series) - 1];
         $st = Analysis::stats($series, $today, $now, $s);
+        $newest = (int) $db->latestSample()['ts'];
+        if ($newest > $last['ts'] && $now - $newest <= Alerts::FRESH) {
+            return 'خطای حسگر دما · آخرین دمای معتبر ' . self::deg($last['t']) . ' در ' . date('H:i', $last['ts']);
+        }
         $age = $now - $last['ts'];
         $level = $last['t'] > $s['high'] ? 'بالا' : ($last['t'] < $s['low'] ? 'پایین' : 'عادی');
         return implode("\n", [
@@ -130,9 +151,9 @@ final class Bot
         ]);
     }
 
-    private function health(int $now): string
+    private static function health(Db $db, int $now): string
     {
-        $r = $this->db->one('select count(*) total, coalesce(sum(ok), 0) ok, max(ts) last from runs where ts > ?', [$now - 86400]);
+        $r = $db->one('select count(*) total, coalesce(sum(ok), 0) ok, max(ts) last from runs where ts > ?', [$now - 86400]);
         if (!$r['total']) return 'در انتظار اولین بررسی';
         return "پایش ۲۴ ساعت: {$r['ok']} موفق از {$r['total']}\nآخرین اجرا " . date('H:i', (int) $r['last']);
     }

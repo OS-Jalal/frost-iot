@@ -31,8 +31,8 @@ nav a { display: flex; align-items: center; gap: .7rem; padding: .6rem .8rem; bo
 nav a[aria-current] { background: var(--raised); color: var(--ink); font-weight: 700; }
 nav a.brand { color: var(--ink); font-size: 1.25rem; font-weight: 800; margin-bottom: 1rem; }
 .content { padding: 0 clamp(.75rem, 2.5vw, 2rem) 2rem; max-width: 1180px; width: 100%; margin-inline: auto; }
-header { display: flex; align-items: center; gap: .5rem; padding-block: .75rem; }
-header h2 { margin-inline-end: auto; font-size: 1.25rem; }
+header { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: .5rem; padding-block: .75rem; }
+header h2 { margin-inline-end: auto; font-size: 1.25rem; white-space: nowrap; overflow: hidden; }
 main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
 .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: clamp(.9rem, 2vw, 1.4rem); min-width: 0; }
 .panel > h2 { margin-bottom: .75rem; }
@@ -115,6 +115,24 @@ tfoot th, tfoot td { font-weight: 700; border-bottom: 0; }
 .login .form label { text-align: start; }
 .login img { margin-inline: auto; }
 .loginTools { display: flex; gap: .5rem; }
+
+.key.alt::before { height: 0; border-top: 2px dashed #e8953a; background: none; }
+.chart .model { fill: none; stroke: #e8953a; stroke-width: 1.5; stroke-dasharray: 5 4; }
+.tiles { display: flex; gap: 2px; height: 18px; margin-bottom: .75rem; }
+.tiles span { flex: 1; min-width: 0; background: var(--cold); border-radius: 2px; }
+.tiles span[data-empty="true"] { background: var(--line); }
+.scroll.tall { max-height: 380px; overflow: auto; }
+.tall thead th { position: sticky; top: 0; background: var(--surface); z-index: 1; }
+.devicePick { width: auto; max-width: 40vw; }
+.stageWrap[hidden] { display: none; }
+.schematic { height: clamp(300px, 46vh, 460px); width: 100%; }
+.schematic .body { fill: var(--raised); stroke: var(--line); stroke-width: 3; }
+.schematic .inside { fill: var(--band); }
+.schematic line { stroke: var(--line); stroke-width: 4; }
+.schematic .door { fill: rgba(127, 190, 220, .12); stroke: var(--cold); stroke-width: 2; }
+.schematic .compressor, .schematic .fan { fill: var(--line); }
+.schematic[data-cooling="true"] .compressor, .schematic[data-cooling="true"] .fan { fill: var(--cold); }
+.schematic text { fill: var(--ink); font: 700 16px Vazirmatn, sans-serif; text-anchor: middle; }
 
 @media (max-width: 1000px) {
   .shell { grid-template-columns: 76px minmax(0, 1fr); }
