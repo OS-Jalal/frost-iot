@@ -11,6 +11,7 @@ final class Settings
         'alert_delay' => 300, 'reminder' => 1800,
         'channel' => 'c', 'divisor' => 100, 'humidity' => false,
         'running_w' => 180.0, 'idle_w' => 8.0,
+        'periodic_report' => true,
     ];
     private const RANGES = [
         'low' => [-55, 85], 'high' => [-55, 85], 'critical_margin' => [0.5, 20],
@@ -46,7 +47,7 @@ final class Settings
         }
         if ($key === 'channel') return in_array($v, ['c', 'd'], true) ? $v : throw $bad;
         if ($key === 'divisor') return in_array($v, [1, 10, 100, 1000], true) ? $v : throw $bad;
-        if ($key === 'humidity') return is_bool($v) ? $v : throw $bad;
+        if ($key === 'humidity' || $key === 'periodic_report') return is_bool($v) ? $v : throw $bad;
         [$lo, $hi] = self::RANGES[$key];
         if (!is_int($v) && !is_float($v) || $v < $lo || $v > $hi) throw $bad;
         return is_int(self::DEFAULTS[$key]) ? (int) $v : (float) $v;
