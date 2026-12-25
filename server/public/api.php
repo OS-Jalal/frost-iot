@@ -1,11 +1,11 @@
 <?php
 declare(strict_types=1);
-// HTTP entry point. The private folder is either beside this one or named frost-private above it.
+// HTTP entry point. The private folder is either beside this one or named frost-v2-private above it.
 $dir = __DIR__;
-for ($i = 0; $i < 6 && !is_file("$dir/app/bootstrap.php") && !is_file("$dir/frost-private/app/bootstrap.php"); $i++) {
+for ($i = 0; $i < 6 && !is_file("$dir/app/bootstrap.php") && !is_file("$dir/frost-v2-private/app/bootstrap.php"); $i++) {
     $dir = dirname($dir);
 }
-require is_file("$dir/frost-private/app/bootstrap.php") ? "$dir/frost-private/app/bootstrap.php" : "$dir/app/bootstrap.php";
+require is_file("$dir/frost-v2-private/app/bootstrap.php") ? "$dir/frost-v2-private/app/bootstrap.php" : "$dir/app/bootstrap.php";
 
 use Frost\{Api, Bale, Bot, Db};
 

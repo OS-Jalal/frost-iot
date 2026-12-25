@@ -30,13 +30,17 @@ npm run build:web
 
 ## روی هاست (PHP 8.1 یا جدیدتر با pdo_sqlite، curl و gd)
 
-1. محتوای `server/public` را در ریشه‌ی سایت بریزید.
-2. پوشه‌های `app` و `bin` و فایل `config.php` را در پوشه‌ای به نام `frost-private` **بیرون از** `public_html` بگذارید.
-3. `config.php`: مقدارهای `site_url`، `setup_key`، `bale_token` و `bot_code` را پر کنید.
-4. بررسی هاست: `php frost-private/bin/install.php`
-5. Cron هر دقیقه: `* * * * * php /home/USER/frost-private/bin/cron.php`
-6. اولین مدیر را از صفحه‌ی سایت با `setup_key` بسازید، یا: `php frost-private/bin/user.php NAME admin`
-7. بعد از اطمینان از نسخه‌ی جدید، Cron قدیمی ربات را حذف کنید و وبهوک را منتقل کنید:
-   `php frost-private/bin/install.php --webhook --replace`
+بسته‌ی آپلود را با `./server/package.ps1` بسازید. خروجی در `outputs/frost-v2` است.
 
-تا قبل از مرحله‌ی ۷، ربات قبلی دست‌نخورده کار می‌کند. مشترکان ربات باید دوباره `/start CODE` بزنند.
+1. **اول از ریشه‌ی سایت فعلی یک نسخه‌ی پشتیبان بگیرید.**
+2. `Private.zip` را در پوشه‌ی خانگی هاست (بیرون از `public_html` و ریشه‌ی همه‌ی دامنه‌ها) باز کنید. پوشه‌ی `frost-v2-private` ساخته می‌شود و به پوشه‌ی ربات قدیمی دست نمی‌زند.
+3. در `frost-v2-private/config.php` مقدار `bale_token` را وارد کنید. `setup_key` و `bot_code` از قبل ساخته شده‌اند.
+4. بررسی هاست: `php /home/USER/frost-v2-private/bin/install.php`
+5. Cron هر دقیقه: `* * * * * php /home/USER/frost-v2-private/bin/cron.php`
+6. `Web.zip` را در ریشه‌ی سایت باز کنید. از این لحظه سایت جدید جای قبلی را می‌گیرد.
+7. سایت را باز کنید، «راه‌اندازی اولین مدیر» را بزنید و `setup_key` را وارد کنید. اولین کار همین باشد.
+8. انتقال ربات: Cron قدیمی را حذف کنید، سپس `php /home/USER/frost-v2-private/bin/install.php --webhook --replace` و در ربات `/start CODE` (مقدار `bot_code`).
+
+تا مرحله‌ی ۸ ربات قبلی کار می‌کند.
+
+**به‌روزرسانی‌های بعدی:** `config.php` و پوشه‌ی `data` روی هاست را با فایل‌های بسته‌ی جدید جایگزین نکنید.
