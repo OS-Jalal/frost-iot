@@ -49,3 +49,7 @@ bale-php/*.json*
 bale-php/*.lock
 bale-php/token.txt
 **/__pycache__/
+
+# Frost v2 server: secrets and runtime data
+server/config.php
+server/data/
