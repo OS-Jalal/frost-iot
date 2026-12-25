@@ -7,3 +7,9 @@ spl_autoload_register(function (string $class): void {
         if (is_file($file)) require $file;
     }
 });
+
+/** Truncates to whole UTF-8 characters without requiring mbstring. */
+function utf8_cut(string $text, int $chars): string
+{
+    return preg_match('/^.{0,' . $chars . '}/us', $text, $m) ? $m[0] : '';
+}
