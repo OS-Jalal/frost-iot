@@ -1,0 +1,108 @@
+import { useState } from "react";
+import { request, useApi, ApiError, type Settings as Values, type User } from "../api";
+import { useText } from "../text";
+
+type Field = [key: string, type: "text" | "number" | "check" | "select", label?: string, options?: (string | number)[]];
+const GENERAL: Field[] = [["name", "text"], ["place", "text"], ["low", "number", "lowLimit"], ["high", "number", "highLimit"],
+  ["critical_margin", "number"], ["alert_delay", "number"], ["reminder", "number"], ["periodic_report", "check"]];
+const SENSOR: Field[] = [["channel", "select", "channel", ["c", "d"]], ["divisor", "select", "divisor", [1, 10, 100, 1000]],
+  ["running_w", "number"], ["idle_w", "number"], ["humidity", "check", "useHumidity"]];
+
+function SettingsForm({ title, fields, values, admin, done }: { title: string; fields: Field[]; values: Values; admin: boolean; done: () => void }) {
+  const { t, error } = useText();
+  const [result, say] = useState("");
+  return (
+    <form className="panel form" onChange={() => say("")} onSubmit={async (e) => {
+      e.preventDefault();
+      const form = new FormData(e.currentTarget);
+      const patch: Values = {};
+      for (const [key, type, , options] of fields) {
+        const raw = String(form.get(key) ?? "");
+        patch[key] = type === "check" ? form.has(key) : type === "number" ? Number(raw)
+          : type === "select" && typeof options![0] === "number" ? Number(raw) : raw;
+      }
+      try { await request("PUT", "settings", {}, patch); say("saved"); done(); }
+      catch (x) { say((x as ApiError).code); }
+    }}>
+      <h2>{title}</h2>
+      <fieldset disabled={!admin}>
+        {fields.map(([key, type, label = key, options]) => (
+          <label key={key} className={type === "check" ? "check" : ""}>
+            {type === "check" ? <input type="checkbox" name={key} defaultChecked={!!values[key]} /> : null}
+            <span>{t(label)}</span>
+            {type === "select" ? (
+              <select name={key} defaultValue={String(values[key])} dir="ltr">{options!.map((o) => <option key={o}>{o}</option>)}</select>
+            ) : type !== "check" ? (
+              <input name={key} type={type} step="any" required defaultValue={String(values[key])} />
+            ) : null}
+          </label>
+        ))}
+        {admin && <button className="primary">{t("save")}</button>}
+      </fieldset>
+      {result && <p role="status" className={result === "saved" ? "" : "problem"}>{result === "saved" ? t("saved") : error(result)}</p>}
+    </form>
+  );
+}
+
+function Users() {
+  const { t, error } = useText();
+  const { data, reload } = useApi<{ users: User[] }>("users");
+  const [problem, warn] = useState("");
+  const run = async (work: () => Promise<unknown>) => {
+    try { warn(""); await work(); reload(); return true; }
+    catch (x) { warn((x as ApiError).code); return false; }
+  };
+  return (
+    <section className="panel form">
+      <h2>{t("users")}</h2>
+      <ul className="users">
+        {data?.users.map((u) => (
+          <li key={u.id}><bdi>{u.username}</bdi><span className="muted">{t(u.role)}</span>
+            <button onClick={() => run(() => request("DELETE", "users", { id: u.id }))}>{t("remove")}</button></li>
+        ))}
+      </ul>
+      <form onSubmit={async (e) => {
+        e.preventDefault();
+        const form = e.currentTarget;
+        if (await run(() => request("POST", "users", {}, Object.fromEntries(new FormData(form))))) form.reset();
+      }}>
+        <label><span>{t("username")}</span><input name="username" required minLength={2} maxLength={32} dir="ltr" autoComplete="off" /></label>
+        <label><span>{t("password")}</span><input name="password" type="password" required minLength={10} dir="ltr" autoComplete="new-password" /></label>
+        <label><span>{t("role")}</span><select name="role"><option value="viewer">{t("viewer")}</option><option value="admin">{t("admin")}</option></select></label>
+        <button className="primary">{t("addUser")}</button>
+      </form>
+      {problem && <p role="alert" className="problem">{error(problem)}</p>}
+    </section>
+  );
+}
+
+export default function Settings({ user }: { user: User }) {
+  const { t, num, stamp } = useText();
+  const settings = useApi<{ settings: Values }>("settings");
+  const health = useApi<{ runs: { total: number; ok: number }; lastError: string | null; lastSample: number | null; samples: number; subscribers: number }>("health", {}, 30000).data;
+  const admin = user.role === "admin";
+  const values = settings.data?.settings;
+  if (!values) return <p className="empty">{t("loading")}</p>;
+  return (
+    <>
+      {!admin && <p className="banner">{t("viewerOnly")}</p>}
+      <div className="columns">
+        <SettingsForm title={t("general")} fields={GENERAL} values={values} admin={admin} done={settings.reload} />
+        <SettingsForm title={t("sensor")} fields={SENSOR} values={values} admin={admin} done={settings.reload} />
+        {admin && <Users />}
+        <section className="panel">
+          <h2>{t("system")}</h2>
+          {health && (
+            <dl className="facts">
+              <div><dt>{t("cron")}</dt><dd dir="ltr">{num(health.runs.ok, 0)} / {num(health.runs.total, 0)}</dd></div>
+              <div><dt>{t("lastSeen")}</dt><dd>{health.lastSample ? stamp(health.lastSample) : "—"}</dd></div>
+              <div><dt>{t("stored")}</dt><dd>{num(health.samples, 0)}</dd></div>
+              <div><dt>{t("subscribers")}</dt><dd>{num(health.subscribers, 0)}</dd></div>
+              {health.lastError && <div><dt>{t("lastError")}</dt><dd dir="ltr">{health.lastError}</dd></div>}
+            </dl>
+          )}
+        </section>
+      </div>
+    </>
+  );
+}

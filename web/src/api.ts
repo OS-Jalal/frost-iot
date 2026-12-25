@@ -1,0 +1,70 @@
+import { useCallback, useEffect, useState } from "react";
+
+export type User = { id: number; username: string; role: "admin" | "viewer" };
+export type Reading = { ts: number; t: number; rh: number | null; on: boolean | null };
+export type Stats = {
+  samples: number; min: number | null; max: number | null; avg: number | null;
+  covered: number; observed: number; outside: number | null; running: number; starts: number;
+  duty: number | null; kwh: number | null;
+};
+export type AlertEvent = {
+  id: number; type: string; started: number; ended: number | null; worst: number | null;
+  critical: number; ack_by: string | null; ack_at: number | null; note: string | null;
+};
+export type Live = {
+  now: number; state: "ok" | "high" | "low" | "fault" | "offline";
+  current: Reading | null; last: Reading | null; today: Stats; open: AlertEvent[];
+  device: { name: string; place: string; low: number; high: number };
+};
+export type Point = { ts: number; avg: number | null; min: number | null; max: number | null; rh: number | null; duty: number | null };
+export type History = { from: number; to: number; bucket: number; points: Point[] };
+export type Report = { days: (Stats & { date: number; events: number })[]; total: Stats };
+export type Settings = Record<string, string | number | boolean>;
+
+export class ApiError extends Error {
+  constructor(public status: number, public code: string) { super(code); }
+}
+
+export async function request<T>(method: string, route: string, params: Record<string, string | number> = {}, body?: unknown): Promise<T> {
+  const query = new URLSearchParams({ r: route });
+  for (const [k, v] of Object.entries(params)) query.set(k, String(v));
+  let response: Response;
+  try {
+    response = await fetch("api.php?" + query, {
+      method, cache: "no-store", credentials: "same-origin",
+      headers: method === "GET" ? {} : { "X-Frost": "1", "Content-Type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new ApiError(0, "network");
+  }
+  const json = (await response.json().catch(() => null)) as { error?: string } | null;
+  if (!response.ok || json === null) {
+    if (response.status === 401 && route !== "login") dispatchEvent(new Event("frost:logout"));
+    throw new ApiError(response.status, json?.error ?? "server");
+  }
+  return json as T;
+}
+
+/** Loads a GET route, refreshing on an interval while the tab is visible. */
+export function useApi<T>(route: string, params: Record<string, string | number> = {}, every = 0) {
+  const key = route + JSON.stringify(params);
+  const [state, set] = useState<{ key: string; data?: T; error?: string }>({ key });
+  const [turn, bump] = useState(0);
+  useEffect(() => {
+    let stopped = false;
+    const load = () =>
+      request<T>("GET", route, params).then(
+        (data) => !stopped && set({ key, data }),
+        (e: ApiError) => !stopped && set((s) => ({ key, data: s.key === key ? s.data : undefined, error: e.code })),
+      );
+    void load();
+    const tick = () => { if (!document.hidden) void load(); };
+    const id = every ? setInterval(tick, every) : 0;
+    if (every) document.addEventListener("visibilitychange", tick);
+    return () => { stopped = true; clearInterval(id); document.removeEventListener("visibilitychange", tick); };
+  }, [key, every, turn]);
+  const reload = useCallback(() => bump((n) => n + 1), []);
+  // Never show data that belongs to a previous selection.
+  return { data: state.key === key ? state.data : undefined, error: state.key === key ? state.error : undefined, reload };
+}

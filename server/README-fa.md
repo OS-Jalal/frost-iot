@@ -20,6 +20,14 @@ Copy-Item server/config.example.php server/config.php
 ./server/dev.ps1 test
 ```
 
+## ساخت فرانت
+
+```powershell
+npm run build:web
+```
+
+خروجی داخل `server/public` ساخته می‌شود (در git نیست)، پس قبل از آپلود یک بار اجرایش کنید.
+
 ## روی هاست (PHP 8.1 یا جدیدتر با pdo_sqlite، curl و gd)
 
 1. محتوای `server/public` را در ریشه‌ی سایت بریزید.

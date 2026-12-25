@@ -53,3 +53,9 @@ bale-php/token.txt
 # Frost v2 server: secrets and runtime data
 server/config.php
 server/data/
+server/public/assets/
+server/public/index.html
+server/public/favicon.svg
+server/public/manifest.webmanifest
+server/public/*.woff2
+server/public/Vazirmatn-LICENSE.txt
