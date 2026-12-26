@@ -8,7 +8,7 @@ type Field = [key: string, type: "text" | "number" | "check" | "select", label?:
 const GENERAL: Field[] = [["name", "text"], ["place", "text"], ["low", "number", "lowLimit"], ["high", "number", "highLimit"],
   ["critical_margin", "number"], ["alert_delay", "number"], ["reminder", "number"], ["periodic_report", "check"]];
 const BEHAVIOUR: Field[] = [["duty_limit", "number"], ["no_cycle_minutes", "number"], ["jump_rise", "number"]];
-const SENSOR: Field[] = [["channel", "select", "channel", ["c", "d"]], ["divisor", "select", "divisor", [1, 10, 100, 1000]],
+const SENSOR: Field[] = [["channel", "select", "channel", ["a", "b", "c", "d", "e"]], ["divisor", "select", "divisor", [1, 10, 100, 1000]],
   ["running_w", "number"], ["idle_w", "number"], ["humidity", "check", "useHumidity"]];
 
 function SettingsForm({ title, fields, values, admin, done }: { title: string; fields: Field[]; values: Values; admin: boolean; done: () => void }) {
@@ -49,7 +49,7 @@ function SettingsForm({ title, fields, values, admin, done }: { title: string; f
 
 function Users({devices}:{devices:DeviceInfo[]}) {
   const { t, error, lang } = useText();
-  const { data, reload } = useApi<{ users: (User & {devices:string[]})[] }>("users");
+  const { data, reload } = useApi<{ users: (User & {devices:string[]; source?:string})[] }>("users");
   const [problem, warn] = useState("");
   const run = async (work: () => Promise<unknown>) => {
     try { warn(""); await work(); reload(); return true; }
@@ -60,8 +60,8 @@ function Users({devices}:{devices:DeviceInfo[]}) {
       <h2>{t("users")}</h2>
       <ul className="users">
         {data?.users.map((u) => (
-          <li key={u.id}><bdi>{u.username}</bdi><span className="muted">{t(u.role)}</span>
-            {u.role==="viewer" && <details key={u.devices.join(",")}>
+          <li key={u.id}><bdi>{u.username}</bdi><span className="muted">{t(u.role)}{u.source==="hiva"?" · Hiva":""}</span>
+            {u.role==="viewer" && u.source!=="hiva" && <details key={u.devices.join(",")}>
               <summary>{t("devices")} ({u.devices.length})</summary>
               <form onSubmit={async e=>{
                 e.preventDefault();

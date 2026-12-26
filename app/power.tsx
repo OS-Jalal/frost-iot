@@ -24,7 +24,7 @@ export function Calibration({
           ...cfg,
           mode,
           humidity: form.has("humidity"),
-          probe: form.get("probe") as "C" | "D",
+          probe: form.get("probe") as typeof cfg.probe,
           divisor: Number(form.get("divisor")),
         };
         if (mode === "meter" || mode === "counter") {
@@ -52,8 +52,7 @@ export function Calibration({
         <label>
           کانال دما
           <select dir="ltr" name="probe" defaultValue={cfg.probe}>
-            <option value="C">inputC</option>
-            <option value="D">inputD</option>
+            {(["A", "B", "C", "D", "E"] as const).map((k) => <option key={k} value={k}>input{k}</option>)}
           </select>
         </label>
         <label>

@@ -14,7 +14,14 @@ try {
     $now = time();
     $notify = false;
     $bot = $config['bale_token'] !== '' ? new Bot($db, $config, (new Bale($config['bale_token']))->send(...)) : null;
-    foreach (Devices::ids($db, $config) as $id) {
+    // With many devices one minute is not enough: the longest waiting go first, the rest next time.
+    $last = $db->get('polled', []);
+    $ids = Devices::ids($db, $config);
+    usort($ids, fn ($a, $b) => ($last[$a] ?? 0) <=> ($last[$b] ?? 0));
+    foreach ($ids as $id) {
+        if (time() - $now > 45) break;
+        $last[$id] = time();
+        $db->put('polled', $last);
         // One failing device must not stop monitoring of the others.
         try {
             $device = Devices::open($db, $config, $id);

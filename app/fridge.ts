@@ -73,8 +73,9 @@ import type { Device, Feed } from "./data";
 import type { Packet, Channel, Raw } from "./hiva";
 export const freshness = 300000,
   continuity = 180000;
+export type Probe = "A" | "B" | "C" | "D" | "E";
 export type Setup = {
-  probe: "C" | "D";
+  probe: Probe;
   divisor: number;
   mode: "auto" | "none" | "meter" | "estimate" | "counter";
   humidity?: boolean;
@@ -210,7 +211,7 @@ export function analyze(rows: Point[], dev: Device, guard: Guard): Guard {
     hysteresis: heights.length ? median(heights) : null,
   };
 }
-function degree(r: Raw, k: "C" | "D", cfg: Setup) {
+function degree(r: Raw, k: Probe, cfg: Setup) {
   const raw = r.inputs[k];
   if (raw == null || raw === -153 || !Number.isFinite(raw)) return;
   const t = raw / (k === cfg.probe ? cfg.divisor : 100);
@@ -302,7 +303,8 @@ export function normalize(
       if (p.on != null) p.kw = (p.on ? cfg.running : cfg.idle) / 1000;
       power.push({ ts: p.ts, kw: p.kw, flat: true });
     }
-  const probes = (["C", "D"] as const).map((key) => {
+  const shown: Probe[] = cfg.probe === "C" || cfg.probe === "D" ? ["C", "D"] : [cfg.probe];
+  const probes = shown.map((key) => {
     const t = last && degree(last, key, cfg);
     return {
       key,

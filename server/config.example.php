@@ -1,7 +1,8 @@
 <?php
 // Copy to config.php and fill in. config.php is ignored by git.
 return [
-    // Private Hiva credentials. HIVA_USR is the account name for allData.
+    // Private Hiva credentials. With hiva_jwt set, customers sign in with their Hiva account.
+    // HIVA_USR is one account name whose device numbers are suggested to the admin.
     'hiva_usr' => '',
     'hiva_jwt' => '',
     'device_id'  => '1112',

@@ -274,7 +274,7 @@ export default function Page() {
       fetch("../api.php?r=settings&device="+encodeURIComponent(deviceId()),{cache:"no-store"}).then(async r=>await r.json() as {settings:{name:string;place:string;low:number;high:number;channel:string;divisor:number;humidity:boolean;running_w:number;idle_w:number}}).then(({settings:s})=>{
         if(!s)return;
         update(d=>({...d,name:s.name,place:s.place,low:s.low,high:s.high}));
-        configure(c=>({...c,probe:s.channel==="d"?"D":"C",divisor:s.divisor,humidity:s.humidity,running:s.running_w,idle:s.idle_w}));
+        configure(c=>({...c,probe:(/^[a-e]$/.test(s.channel)?s.channel.toUpperCase():"C") as typeof c.probe,divisor:s.divisor,humidity:s.humidity,running:s.running_w,idle:s.idle_w}));
       }).catch(()=>{});
     }
     const time = Date.now();

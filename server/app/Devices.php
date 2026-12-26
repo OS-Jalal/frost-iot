@@ -8,7 +8,7 @@ namespace Frost;
  */
 final class Devices
 {
-    private const LIMIT = 10;
+    private const LIMIT = 500;
 
     /** @return list<string> */
     public static function ids(Db $main, array $config): array
@@ -30,11 +30,28 @@ final class Devices
         if (!preg_match('/^\d{1,8}$/D', $id) || in_array($id, $ids, true) || count($ids) >= self::LIMIT) {
             throw new \InvalidArgumentException('device');
         }
-        try { Sensor::latest($fetch("loglastjson81.php?id=$id"), $id, $now); }
+        try { Sensor::latest($fetch("log-last-data?id=$id"), $id, $now); }
         catch (\Throwable) { throw new \InvalidArgumentException('unreachable'); }
         $main->put('devices', [...$main->get('devices', []), $id]);
         $db = self::open($main, $config, $id);
         if ($db->get('settings') === null) Settings::update($db, ['name' => "دستگاه $id", 'place' => "Hiva · $id"]);
+    }
+
+    /** Adds a device that Hiva itself listed for a customer. Existing settings are left alone. */
+    public static function register(Db $main, array $config, string $id, array $settings): bool
+    {
+        $added = $main->tx(function () use ($main, $config, $id) {
+            $ids = self::ids($main, $config);
+            if (in_array($id, $ids, true)) return true;
+            if (count($ids) >= self::LIMIT) return false;
+            $main->put('devices', [...$main->get('devices', []), $id]);
+            return true;
+        });
+        if ($added) {
+            $db = self::open($main, $config, $id);
+            if ($db->get('settings') === null) Settings::update($db, $settings);
+        }
+        return $added;
     }
 
     /** History stays on disk, so adding the device again brings it back. */

@@ -15,7 +15,7 @@ final class Ingest
         $errors = [];
         $apiOk = false;
         try {
-            $db->addSamples([Sensor::latest($fetch("loglastjson81.php?id=$device"), $device, $now)]);
+            $db->addSamples([Sensor::latest($fetch("log-last-data?id=$device"), $device, $now)]);
             $apiOk = true;
         } catch (\Throwable $e) {
             $errors[] = 'latest: ' . $e->getMessage();
@@ -25,7 +25,7 @@ final class Ingest
             $backfill = (int) $db->value('select count(*) from samples') < 100 || $now - $newest > 3600;
             // The archive is heavier, so it is read every five minutes or when history has a hole.
             if ($apiOk && ($backfill || $now - $db->get('archive_at', 0) >= 300)) {
-                $db->addSamples(self::archive($fetch, $device, $backfill ? 50 : 5, $now));
+                $db->addSamples(self::archive($fetch, $device, $backfill ? 1000 : 50, $now));
                 $db->put('archive_at', $now);
             }
         } catch (\Throwable $e) {
@@ -40,16 +40,15 @@ final class Ingest
 
     public static function archive(callable $fetch, string $device, int $rows, int $now): array
     {
-        $read = function (string $key) use ($fetch, $device, $rows): array {
-            $data = $fetch("arrayjsonv4.php?tname=test81mini&row=$rows&id=$device&in=$key");
-            if (!is_array($data[$key] ?? null)) throw new \RuntimeException("bad column $key");
-            return $data[$key];
-        };
-        $times = $read('TiME_DATE');
+        // One request carries the times and every channel.
+        $inputs = array_map(fn ($k) => 'input' . strtoupper($k), Sensor::CHANNELS);
+        $data = $fetch("array-data?id=$device&row=$rows&in=time_date," . implode(',', $inputs));
+        $times = $data['time_date'] ?? null;
+        if (!is_array($times)) throw new \RuntimeException('bad column time_date');
         $columns = [];
         foreach (Sensor::CHANNELS as $k) {
-            try { $columns[$k] = $read('input' . strtoupper($k)); }
-            catch (\Throwable) { /* a missing channel stays empty */ }
+            // A missing channel stays empty.
+            if (is_array($data['input' . strtoupper($k)] ?? null)) $columns[$k] = $data['input' . strtoupper($k)];
         }
         return Sensor::archive($times, $columns, $now);
     }

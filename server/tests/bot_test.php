@@ -44,10 +44,8 @@ test('ingest stores the latest reading and the archive once', function () {
     $now = T0;
     $time = date('Y-m-d H:i:s', $now);
     $fetch = function (string $path) use ($now, $time): array {
-        if (str_starts_with($path, 'loglast')) return ['clientID' => '1112', 'time_date' => $time, 'inputC' => '500'];
-        $key = substr($path, strpos($path, 'in=') + 3);
-        $value = $key === 'TiME_DATE' ? 'H:' . date('Y-m-d', $now - 240) . ' ' . date('H:i:s', $now - 240) : '450';
-        return [$key => [$value]];
+        if (str_starts_with($path, 'log-last')) return ['clientID' => '1112', 'time_date' => $time, 'inputC' => '500'];
+        return ['time_date' => ['H:' . date('Y-m-d', $now - 240) . ' ' . date('H:i:s', $now - 240)], 'inputC' => ['450']];
     };
     Ingest::run($db, $fetch, '1112', $now);
     Ingest::run($db, $fetch, '1112', $now);

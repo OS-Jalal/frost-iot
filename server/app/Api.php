@@ -21,8 +21,12 @@ final class Api
     /** @var callable(string):array */
     private $fetch;
 
-    public function __construct(private Db $db, private array $config, private string $ip, private int $now, ?callable $fetch = null)
+    /** @var ?callable(string,array):array null when Hiva sign-in is not configured */
+    private $hiva;
+
+    public function __construct(private Db $db, private array $config, private string $ip, private int $now, ?callable $fetch = null, ?callable $hiva = null)
     {
+        $this->hiva = $hiva ?? (empty($config['hiva_jwt']) && !getenv('HIVA_JWT') ? null : Hiva::post(...));
         $this->main = $db;
         $this->fetch = $fetch ?? Hiva::fetch(...);
     }
@@ -35,6 +39,7 @@ final class Api
         if ($need !== null && $user === null) return self::error(401, 'login_required');
         if ($need === 'admin' && $user['role'] !== 'admin') return self::error(403, 'admin_only');
         try {
+            if ($need !== null && $this->hiva !== null) HivaAccounts::refresh($this->main, $this->config, $this->hiva, $user, $this->now);
             // Data routes read the selected device; accounts and devices always use the main database.
             $this->db = $this->main;
             if ($need !== null && !in_array($route, ['me','push','users','devices','inventory'], true)) {
@@ -93,7 +98,8 @@ final class Api
             return self::error(403, 'bad_key');
         }
         return $this->db->tx(function () use ($body) {
-            if ($this->db->value('select count(*) from users')) return self::error(409, 'already_set_up');
+            // Hiva customers may have signed in already; only an existing admin closes the setup.
+            if ($this->db->value("select count(*) from users where role = 'admin'")) return self::error(409, 'already_set_up');
             Auth::create($this->db, self::text($body, 'username'), self::text($body, 'password'), 'admin');
             return self::ok(['created' => true]);
         });
@@ -101,11 +107,23 @@ final class Api
 
     private function login(array $body): array
     {
-        $name = strtolower(self::text($body, 'username'));
-        if (strlen($name)>32 || strlen(self::text($body,'password'))>200) return self::error(401,'bad_login');
+        $typed = self::text($body, 'username');
+        $name = strtolower($typed);
+        $password = self::text($body, 'password');
+        if (strlen($name) > 64 || strlen($password) > 200) return self::error(401, 'bad_login');
         $keys = ["ip:$this->ip", "user:$name"];
         foreach ($keys as $k) if (Auth::throttled($this->db, $k, $this->now)) return self::error(429, 'too_many_attempts');
-        $user = Auth::verify($this->db, $name, self::text($body, 'password'));
+        // A local account is only ever checked locally, so its password never leaves this server.
+        $source = $this->db->value('select source from users where username = ?', [$name]);
+        if ($source === 'local' || $this->hiva === null) {
+            $user = Auth::verify($this->db, $name, $password);
+        } else {
+            try {
+                $user = HivaAccounts::login($this->db, $this->config, $this->hiva, $typed, $password, $this->now);
+            } catch (\Throwable) {
+                return self::error(502, 'hiva_unreachable');
+            }
+        }
         if (!$user) {
             foreach ($keys as $k) Auth::failed($this->db, $k, $this->now);
             return self::error(401, 'bad_login');
@@ -144,7 +162,7 @@ final class Api
                 $this->db->put('glass_attempt', $this->now);
                 try {
                     $count = (int)$this->db->value('select count(*) from samples');
-                    $historyRows = Ingest::archive($this->fetch, $id, $count < 100 ? 50 : 5, $this->now);
+                    $historyRows = Ingest::archive($this->fetch, $id, $count < 100 ? 1000 : 50, $this->now);
                     if ($historyRows) {
                         $this->db->addSamples($historyRows);
                         $this->db->put('archive_at', $this->now);
@@ -156,7 +174,7 @@ final class Api
             $rows = $this->db->samples($this->now - 50*3600,$this->now);
         } else {
             try {
-                $data = ($this->fetch)("loglastjson81.php?id=$id");
+                $data = ($this->fetch)("log-last-data?id=$id");
                 $rows = [Sensor::latest($data,$id,$this->now)];
                 $this->db->addSamples($rows);
             } catch (\Throwable) {return self::error(502,'unavailable');}
@@ -367,7 +385,7 @@ final class Api
 
     private function users(): array
     {
-        $users = $this->main->all('select id, username, role from users order by id');
+        $users = $this->main->all('select id, username, role, source from users order by id');
         foreach ($users as &$u) $u['devices'] = $this->visible($u);
         return self::ok(['users'=>$users]);
     }
@@ -378,7 +396,8 @@ final class Api
         $ids = $body['devices'] ?? null;
         if (!is_int($uid) || !is_array($ids) || !array_is_list($ids)) return self::error(400,'device');
         return $this->main->tx(function () use ($uid, $ids) {
-            if ($this->main->value('select role from users where id = ?', [$uid]) !== 'viewer')
+            // The devices of a Hiva account are decided by Hiva.
+            if ($this->main->value("select 1 from users where id = ? and role = 'viewer' and source = 'local'", [$uid]) === null)
                 return self::error(400,'role');
             $known = Devices::ids($this->main, $this->config);
             foreach ($ids as $id) if (!in_array($id, $known, true)) return self::error(400,'device');

@@ -15,7 +15,7 @@ try {
     $step = 'database';
     Db::open($config['db']);
     $step = 'data host';
-    Hiva::fetch('loglastjson81.php?id=' . $config['device_id']);
+    Hiva::fetch('log-last-data?id=' . $config['device_id']);
     if (in_array('--webhook', $argv, true)) {
         $step = 'Bale token';
         $bale = new Bale($config['bale_token']);

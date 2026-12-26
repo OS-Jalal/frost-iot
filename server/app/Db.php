@@ -47,6 +47,11 @@ final class Db
         $pdo->exec(self::DATA);
         if ($shared === null) $pdo->exec(self::SHARED);
         $db = new self($pdo);
+        // Added for Hiva sign-in; older databases get the columns on first open.
+        if ($shared === null && !in_array('source', array_column($db->all('pragma table_info(users)'), 'name'), true)) {
+            $pdo->exec("alter table users add column source text not null default 'local'");
+            $pdo->exec('alter table users add column synced integer not null default 0');
+        }
         // Unqualified names such as "subscribers" then resolve to the main database.
         if ($shared !== null) $db->run('attach database ? as shared', [$shared]);
         return $db;

@@ -20,6 +20,7 @@ const dict = {
   csv: ["دانلود CSV", "Download CSV"], print: ["چاپ یا PDF", "Print or PDF"], date: ["تاریخ", "Date"], readings: ["خوانش", "Readings"],
   username: ["نام کاربری", "Username"], password: ["رمز عبور", "Password"], signIn: ["ورود", "Sign in"], signOut: ["خروج", "Sign out"],
   firstRun: ["راه‌اندازی اولین مدیر", "Create the first admin"], setupKey: ["کلید راه‌اندازی", "Setup key"], create: ["ساختن حساب", "Create account"],
+  hiva_unreachable: ["سرور هیوا در دسترس نیست. کمی بعد دوباره امتحان کنید.", "The Hiva server cannot be reached. Try again shortly."],
   bad_login: ["نام کاربری یا رمز درست نیست.", "Wrong username or password."], too_many_attempts: ["تلاش زیاد بود. ۱۵ دقیقه بعد دوباره امتحان کنید.", "Too many attempts. Try again in 15 minutes."],
   network: ["اتصال برقرار نشد. اینترنت را بررسی کنید.", "Could not connect. Check your network."], server: ["سرور پاسخ درست نداد.", "The server did not respond correctly."],
   bad_key: ["کلید راه‌اندازی درست نیست.", "The setup key is wrong."], already_set_up: ["مدیر قبلاً ساخته شده است. وارد شوید.", "An admin already exists. Sign in."],

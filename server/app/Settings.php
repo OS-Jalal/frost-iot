@@ -47,7 +47,7 @@ final class Settings
             if ($v === '' || strlen($v) > 200) throw $bad;
             return $v;
         }
-        if ($key === 'channel') return in_array($v, ['c', 'd'], true) ? $v : throw $bad;
+        if ($key === 'channel') return in_array($v, Sensor::CHANNELS, true) ? $v : throw $bad;
         if ($key === 'divisor') return in_array($v, [1, 10, 100, 1000], true) ? $v : throw $bad;
         if ($key === 'humidity' || $key === 'periodic_report') return is_bool($v) ? $v : throw $bad;
         [$lo, $hi] = self::RANGES[$key];
