@@ -697,7 +697,7 @@ h3 {
   outline: 1px dashed #408dff45;
   outline-offset: 7px;
 }
-.render img {
+.render :is(img,.cabinetPreview) {
   position: absolute;
   top: 4%;
   height: 87%;
@@ -705,7 +705,9 @@ h3 {
   filter: drop-shadow(0 10px 7px #3666a528);
   transition: transform 0.35s;
 }
-.render:hover img {
+.render .cabinetPreview { width:100%; pointer-events:none; }
+.cabinetPreview canvas { display:block; width:100%; height:100%; }
+.render:hover :is(img,.cabinetPreview) {
   transform: translateY(-4px);
 }
 .readout {
@@ -1151,7 +1153,7 @@ p {
   .mainGrid {
     grid-template-columns: minmax(0, 1.6fr) minmax(300px, 1fr);
   }
-  .twin .render img {
+  .twin .render :is(img,.cabinetPreview) {
     height: 79%;
     top: 10%;
   }

@@ -47,9 +47,9 @@ function SettingsForm({ title, fields, values, admin, done }: { title: string; f
   );
 }
 
-function Users() {
-  const { t, error } = useText();
-  const { data, reload } = useApi<{ users: User[] }>("users");
+function Users({devices}:{devices:DeviceInfo[]}) {
+  const { t, error, lang } = useText();
+  const { data, reload } = useApi<{ users: (User & {devices:string[]})[] }>("users");
   const [problem, warn] = useState("");
   const run = async (work: () => Promise<unknown>) => {
     try { warn(""); await work(); reload(); return true; }
@@ -61,6 +61,22 @@ function Users() {
       <ul className="users">
         {data?.users.map((u) => (
           <li key={u.id}><bdi>{u.username}</bdi><span className="muted">{t(u.role)}</span>
+            {u.role==="viewer" && <details key={u.devices.join(",")}>
+              <summary>{t("devices")} ({u.devices.length})</summary>
+              <form onSubmit={async e=>{
+                e.preventDefault();
+                const ids=new FormData(e.currentTarget).getAll("devices");
+                const box=e.currentTarget.closest("details");
+                if(await run(()=>request("PUT","users",{},{id:u.id,devices:ids}))) box?.removeAttribute("open");
+              }}>
+                {devices.map(d=><label key={d.id} style={{display:"flex",alignItems:"center",gap:8}}>
+                  <input style={{width:"auto"}} type="checkbox" name="devices" value={d.id} defaultChecked={u.devices.includes(d.id)}/>
+                  {d.name} · {d.id}
+                </label>)}
+                <small>{lang==="fa"?"بدون انتخاب، کاربر به هیچ دستگاهی دسترسی ندارد.":"No selection means no access."}</small>
+                <button className="primary">{t("save")}</button>
+              </form>
+            </details>}
             <button onClick={() => run(() => request("DELETE", "users", { id: u.id }))}>{t("remove")}</button></li>
         ))}
       </ul>
@@ -80,23 +96,34 @@ function Users() {
 }
 
 export default function Settings({ user, devices, devicesChanged }: { user: User; devices: DeviceInfo[]; devicesChanged: () => void }) {
+  if(user.role!=="admin") return <Notifications />;
+  return <AdminSettings user={user} devices={devices} devicesChanged={devicesChanged}/>;
+}
+function AdminSettings({ user, devices, devicesChanged }: { user: User; devices: DeviceInfo[]; devicesChanged: () => void }) {
   const { t, num, stamp } = useText();
   const settings = useApi<{ settings: Values }>("settings");
   const health = useApi<{ runs: { total: number; ok: number }; lastError: string | null; lastSample: number | null; samples: number; subscribers: number }>("health", {}, 30000).data;
   const admin = user.role === "admin";
+  const [tab,choose]=useState("general");
   const values = settings.data?.settings;
   if (!values) return <p className="empty">{t("loading")}</p>;
   return (
     <>
       {!admin && <p className="banner">{t("viewerOnly")}</p>}
-      <div className="columns">
+      <div className="groupTabs">
+      {(["general","notifications","users","devices","system"] as const).map(k=>
+        (!admin&&(k==="users"||k==="devices"))?null:<button key={k} aria-pressed={tab===k} onClick={()=>choose(k)}>{t(k)}</button>)}
+      </div>
+      <div className={tab==="general"?"columns":"narrowPanel"}>
+        {tab==="general"&&<>
         <SettingsForm title={t("general")} fields={GENERAL} values={values} admin={admin} done={() => { settings.reload(); devicesChanged(); }} />
         <SettingsForm title={t("behaviour")} fields={BEHAVIOUR} values={values} admin={admin} done={settings.reload} />
         <SettingsForm title={t("sensor")} fields={SENSOR} values={values} admin={admin} done={settings.reload} />
-        <Notifications />
-        {admin && <DeviceList devices={devices} changed={devicesChanged} />}
-        {admin && <Users />}
-        <section className="panel">
+        </>}
+        {tab==="notifications"&&<Notifications />}
+        {tab==="devices"&&admin && <DeviceList devices={devices} changed={devicesChanged} />}
+        {tab==="users"&&admin && <Users devices={devices} />}
+        {tab==="system"&&<section className="panel">
           <h2>{t("system")}</h2>
           {health && (
             <dl className="facts">
@@ -107,7 +134,7 @@ export default function Settings({ user, devices, devicesChanged }: { user: User
               {health.lastError && <div><dt>{t("lastError")}</dt><dd dir="ltr">{health.lastError}</dd></div>}
             </dl>
           )}
-        </section>
+        </section>}
       </div>
     </>
   );

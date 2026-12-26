@@ -3,7 +3,7 @@ declare(strict_types=1);
 use Frost\Xlsx;
 
 test('xlsx is a zip with escaped cells', function () {
-    $bytes = Xlsx::build(['Readings' => [['time', 'temp'], ['a<b&c', 4.5], ['x', null]]]);
+    $bytes = Xlsx::build(['Readings' => ['rows' => [['time', 'temp'], ['a<b&c', 4.5], ['x', null]]]]);
     same("PK\x03\x04", substr($bytes, 0, 4));
     same(true, str_contains($bytes, 'xl/worksheets/sheet1.xml'));
     same(true, str_contains($bytes, 'a&lt;b&amp;c'));

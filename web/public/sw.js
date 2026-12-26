@@ -15,6 +15,8 @@ self.addEventListener("push", (event) => {
     let body = "وضعیت تغییر کرده است. برای دیدن جزئیات باز کنید.";
     try {
       const { devices } = await get("r=devices");
+      // No accessible device (access withdrawn): never claim anything about a device's state.
+      if (!devices.length) throw new Error("no devices");
       const lines = [];
       for (const d of devices) {
         const { events } = await get("r=events&status=open&device=" + encodeURIComponent(d.id));

@@ -53,7 +53,7 @@ import {
 import { Hourly } from "./hourly";
 import { TwinDetail, Viewer } from "./model";
 
-import { labDevice, defaults, consumption, type Setup } from "./fridge";
+import { deviceFor, deviceId, defaults, consumption, type Setup } from "./fridge";
 import { useHiva } from "./useHiva";
 import { Energy, Calibration, Tracker } from "./power";
 import {
@@ -180,16 +180,25 @@ function Editor({ dev, save }: { dev: Device; save: (d: Device) => void }) {
           />
         </label>
       </div>
-      <p>دستگاه ۱۱۱۲ · Hiva</p>
+      <p>دستگاه {dev.id} · Hiva</p>
       {error && <p role="alert">{error}</p>}
       <button className="primary">ذخیره دستگاه</button>
     </form>
   );
 }
+const embedded=typeof window!=="undefined"&&window.parent!==window;
+const contextParams=new URLSearchParams(typeof window==="undefined"?"":location.search);
+const viewer=embedded&&contextParams.get("mode")!=="admin";
+// Preferences never cross accounts: the shell passes the signed-in account id for every role.
+const accountPart=/^\d{1,9}$/.test(contextParams.get("account")??"")?contextParams.get("account"):"none";
+const prefsKey=embedded?(viewer?"viewer-":"liquid-")+accountPart+"-"+deviceId():"frost-"+deviceId();
+function management(){
+  return embedded?<button className="langSwitch manageGlass" aria-label={document.documentElement.lang==="en"?"Settings":"تنظیمات"} title={document.documentElement.lang==="en"?"Settings":"تنظیمات"} onClick={()=>parent.postMessage("settings",location.origin)}><Settings size={19}/></button>:null;
+}
 export default function Page() {
   const [now, tick] = useState(0),
     [page, go] = useState(9),
-    [dev, update] = useState<Device>(labDevice),
+    [dev, update] = useState<Device>(() => deviceFor(deviceId())),
     [cfg, configure] = useState<Setup>(defaults),
     [range, setRange] = useState(24),
     [popup, show] = useState("");
@@ -205,6 +214,17 @@ export default function Page() {
   const { data, busy, end } = useHiva(dev, cfg, ready, rate, refresh);
   const { last, current: p, code, reason } = status(dev, data, now);
   const power = data?.power ?? [];
+  const excel = () => {
+    const query = new URLSearchParams({
+      r:"export", format:"xlsx",
+      device:deviceId(),
+      from:String(Math.floor((end-hour*range)/1000)), to:String(Math.floor(end/1000))
+    });
+    const link = document.createElement("a");
+    link.href = "../api.php?" + query;
+    link.download = "frost.xlsx";
+    link.click();
+  };
   const daily = consumption(power, end - hour * 24, end);
   const points = (data?.samples ?? []).filter(
     (s) => s.ts >= end - range * hour && s.ts <= end,
@@ -216,21 +236,24 @@ export default function Page() {
   const close = () => show("");
   const [part,setPart]=useState(0);
   const navigate = (n: number, section=0) => {
+    
+    if(viewer&&n===5){parent.postMessage("settings",location.origin);return;}
     setPart(section);
     go(n);
     close();
     toggle(false);
     window.scrollTo(0, 0);
   };
-  const openEdit = (_d: Device) => show("edit");
+  // Viewers cannot change thresholds; the server refuses it too, this keeps the dialog from opening.
+  const openEdit = (_d: Device) => { if (!viewer) show("edit"); };
   useEffect(() => {
     try {
-      const a = JSON.parse(localStorage.getItem("frost-1112") || "null");
+      const a = JSON.parse(localStorage.getItem(prefsKey) || "null");
       if (a) {
-        if (a.dev?.id === "1112")
+        if (a.dev?.id === deviceId())
           update({
-            ...labDevice,
-            name: ["\u06cc\u062e\u0686\u0627\u0644\u0020\u0622\u0632\u0645\u0627\u06cc\u0634\u06af\u0627\u0647","Lab refrigerator"].includes(a.dev.name)?labDevice.name:a.dev.name,
+            ...deviceFor(deviceId()),
+            name: ["\u06cc\u062e\u0686\u0627\u0644\u0020\u0622\u0632\u0645\u0627\u06cc\u0634\u06af\u0627\u0647","Lab refrigerator"].includes(a.dev.name)?deviceFor(deviceId()).name:a.dev.name,
             place: a.dev.place,
             high: a.dev.high,
             low: a.dev.low,
@@ -242,6 +265,18 @@ export default function Page() {
         accept(a.ack || []);
       }
     } catch {}
+    if(embedded){
+      if(viewer) {
+        rename("بیننده");
+        fetch("../api.php?r=me",{cache:"no-store"}).then(r=>r.json() as Promise<{user?:{username:string}}>).then(d=>{if(d.user)rename(d.user.username)}).catch(()=>{});
+      }
+      theme(localStorage.getItem("frost.theme")!=="light");
+      fetch("../api.php?r=settings&device="+encodeURIComponent(deviceId()),{cache:"no-store"}).then(async r=>await r.json() as {settings:{name:string;place:string;low:number;high:number;channel:string;divisor:number;humidity:boolean;running_w:number;idle_w:number}}).then(({settings:s})=>{
+        if(!s)return;
+        update(d=>({...d,name:s.name,place:s.place,low:s.low,high:s.high}));
+        configure(c=>({...c,probe:s.channel==="d"?"D":"C",divisor:s.divisor,humidity:s.humidity,running:s.running_w,idle:s.idle_w}));
+      }).catch(()=>{});
+    }
     const time = Date.now();
     tick(time);
 
@@ -252,7 +287,7 @@ export default function Page() {
     if (ready)
       try {
         localStorage.setItem(
-          "frost-1112",
+          prefsKey,
           JSON.stringify({v2:true, v3:true, dev, cfg, dark, rate, name, ack }),
         );
       } catch {
@@ -282,7 +317,7 @@ export default function Page() {
   const syncNow = () => {
     request(refresh + 1);
   };
-  const editButton = (d: Device) => (
+  const editButton = (d: Device) => viewer ? <></> : (
     <button
       className="icon"
       aria-label={"ویرایش " + d.name}
@@ -411,12 +446,12 @@ export default function Page() {
                 فراست<em dir="ltr">FROST IoT</em>
               </div>
             </div>
-            <div className="glassTools"><button className="langSwitch" onClick={()=>location.assign(document.documentElement.lang==="en"?"./index.html":"./en.html")}>{typeof document!=="undefined"&&document.documentElement.lang==="en"?"فارسی":"EN"}</button>
+            <div className="glassTools">{management()}<button className="langSwitch" onClick={()=>embedded?parent.postMessage("language",location.origin):location.assign(document.documentElement.lang==="en"?"./index.html":"./en.html")}>{typeof document!=="undefined"&&document.documentElement.lang==="en"?"فارسی":"EN"}</button>
               <button
                 className="glass round"
                 title="تغییر پوسته"
                 aria-label="تغییر پوسته"
-                onClick={() => theme(!dark)}
+                onClick={() => {theme(!dark);if(embedded)parent.postMessage("theme",location.origin)}}
               >
                 {dark ? <Sun /> : <Moon />}
               </button>
@@ -521,7 +556,7 @@ export default function Page() {
               </span>
             </button>
             <nav>
-              {[[9,0,2],[7,1,8,3],[4,5,6]].map((group,j)=><div className="navGroup" key={j}><span>{["نمای کلی","پایش","مدیریت"][j]}</span>{group.map((i) => {
+              {[[9,0,2],[7,1,8,3],[4,5,6]].map((group,j)=><div className="navGroup" key={j}><span>{["نمای کلی","پایش",viewer?"گزارش‌ها":"مدیریت"][j]}</span>{group.filter(i=>!viewer||i!==5).map((i) => {
                 const [title, Icon] = nav[i];
                 return (
                   <button
@@ -539,6 +574,7 @@ export default function Page() {
               </div>)}
             </nav>
             <div className="sideEnd">
+              {embedded&&<button className="langSwitch" onClick={()=>parent.postMessage("settings",location.origin)}><Settings size={17}/>{!collapse&&(document.documentElement.lang==="en"?"Account & alerts":"حساب و اعلان‌ها")}</button>}
               <InstallApp />
               <button className="profile" onClick={() => navigate(5)}>
                 <strong>
@@ -550,7 +586,7 @@ export default function Page() {
                 </strong>
                 <span>
                   {name}
-                  <em>مدیر سیستم</em>
+                  <em>{viewer?"بیننده":"مدیر سیستم"}</em>
                 </span>
                 <ChevronLeft size={17} />
               </button>
@@ -575,7 +611,7 @@ export default function Page() {
                 </span>
                 <Badge code={code} />
               </div>
-              <div className="headerTools"><button className="langSwitch" onClick={()=>location.assign(document.documentElement.lang==="en"?"./index.html":"./en.html")}>{typeof document!=="undefined"&&document.documentElement.lang==="en"?"فارسی":"EN"}</button>
+              <div className="headerTools">{management()}<button className="langSwitch" onClick={()=>embedded?parent.postMessage("language",location.origin):location.assign(document.documentElement.lang==="en"?"./index.html":"./en.html")}>{typeof document!=="undefined"&&document.documentElement.lang==="en"?"فارسی":"EN"}</button>
                 <span>
                   <CalendarDays />
                   <bdi dir="rtl">{date(now)}</bdi>
@@ -589,7 +625,7 @@ export default function Page() {
                   className="icon"
                   title="تغییر پوسته"
                   aria-label="تغییر پوسته"
-                  onClick={() => theme(!dark)}
+                  onClick={() => {theme(!dark);if(embedded)parent.postMessage("theme",location.origin)}}
                 >
                   {dark ? <Sun /> : <Moon />}
                 </button>
@@ -784,6 +820,14 @@ export default function Page() {
                       <button
                         className="secondary"
                         disabled={!points.length}
+                        onClick={excel}
+                        hidden={!embedded}
+                      >
+                        Excel (.xlsx)
+                      </button>
+                      <button
+                        className="secondary"
+                        disabled={!points.length}
                         onClick={() =>
                           download(points, dev, power, cfg, end, range)
                         }
@@ -845,7 +889,7 @@ export default function Page() {
                   </section>
                 </div></>
               )}
-              {page === 5 && (
+              {!viewer && page === 5 && (
                 <section className={"panel content "+(part===1?"calOnly":"")}>
                   <h2>
                     <Settings />
@@ -910,7 +954,7 @@ export default function Page() {
                     <CircleHelp />
                     راهنمای فراست
                   </h2>
-                  <h3>دستگاه ۱۱۱۲</h3>
+                  <h3>دستگاه {dev.id}</h3>
                   <p>
                     آخرین خوانش و آرشیو مستقیماً از Hiva دریافت می‌شوند. ساعت‌ها
                     به وقت تهران هستند. اگر بیش از پنج دقیقه نمونه‌ای نرسد،
@@ -938,8 +982,8 @@ export default function Page() {
           </div>
         </>
       )}
-      {popup === "edit" && (
-        <Dialog title="تنظیمات یخچال ۱۱۱۲" close={close}>
+      {popup === "edit" && !viewer && (
+        <Dialog title={"تنظیمات یخچال " + dev.id} close={close}>
           <Editor
             dev={dev}
             save={(d) => {
@@ -959,6 +1003,9 @@ export default function Page() {
             <Period range={range} set={setRange} />
             {points.length ? (
               <>
+                {embedded && <button className="secondary" onClick={excel}>
+                  <FileSpreadsheet /> Excel (.xlsx)
+                </button>}
                 <button
                   className="primary"
                   onClick={() => {

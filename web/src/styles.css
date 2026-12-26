@@ -154,3 +154,21 @@ tfoot th, tfoot td { font-weight: 700; border-bottom: 0; }
   .shell { display: block; }
   table { font-size: 10px; white-space: normal; }
 }
+
+.liquidFrame{position:fixed;inset:0;width:100%;height:100%;border:0;background:#0c1323}
+:root[data-theme=dark]{--bg:#0c1323;--surface:#141f33;--raised:#192940;--line:#b8dfff29;--cold:#68caff}
+body{background:radial-gradient(ellipse at 86% 6%,#29d4db23,transparent 40%),radial-gradient(ellipse at 4% 28%,#588bff30,transparent 46%),radial-gradient(ellipse at 55% 100%,#8363ec1a,transparent 50%),var(--bg);background-attachment:fixed}
+.shell .panel,.login .panel,.shell nav,.shell header,.loginTools button{
+ background:linear-gradient(145deg,#dcf4ff0c,transparent 45%),color-mix(in srgb,var(--surface) 74%,transparent);backdrop-filter:blur(24px) saturate(145%);border:1px solid var(--line);box-shadow:inset 0 1px #defaff25,0 16px 40px #00163317}
+.shell .panel,.login .panel{border-radius:24px}
+.login .panel{padding:32px;width:min(100%,390px);gap:18px}
+.login .primary,.shell .primary{background:linear-gradient(135deg,#127bb8,#2c5bd2);color:white;box-shadow:inset 0 1px #ffffff57,0 8px 22px #247be433;border-radius:14px}
+.login input{border-radius:13px;padding:12px}
+.loginTools button{border-radius:14px}
+.shell nav a{border-radius:15px}
+
+.groupTabs{display:flex;flex-wrap:wrap;gap:6px;border-radius:22px;border:1px solid var(--line);padding:6px;width:fit-content;background:color-mix(in srgb,var(--surface) 60%,transparent)}
+.groupTabs button{border:1px solid transparent;color:var(--muted);background:none;border-radius:16px}
+.groupTabs button[aria-pressed=true]{color:var(--ink);background:linear-gradient(125deg,#61dce52b,#498cff30);border-color:var(--line);box-shadow:inset 0 1px #ffffff30}
+.narrowPanel{width:min(100%,640px)}
+@media(max-width:600px){.groupTabs button{font-size:.8rem;flex:auto;padding:.45rem}.shell nav a{font-size:.68rem;min-width:0}}

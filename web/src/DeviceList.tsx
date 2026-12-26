@@ -1,10 +1,12 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { request, ApiError, type DeviceInfo } from "./api";
 import { useText } from "./text";
 
 export function DeviceList({ devices, changed }: { devices: DeviceInfo[]; changed: () => void }) {
   const { t, error } = useText();
   const [problem, warn] = useState(""), [busy, spin] = useState(false);
+  const [inventory, setInventory] = useState<string[]>([]);
+  useEffect(()=>{request<{ids:string[]}>("GET","inventory").then(r=>setInventory(r.ids),()=>{});},[]);
   const run = async (work: () => Promise<unknown>) => {
     spin(true); warn("");
     try { await work(); changed(); return true; }
@@ -25,7 +27,7 @@ export function DeviceList({ devices, changed }: { devices: DeviceInfo[]; change
         const form = e.currentTarget;
         if (await run(() => request("POST", "devices", {}, Object.fromEntries(new FormData(form))))) form.reset();
       }}>
-        <label><span>{t("deviceId")}</span><input name="id" required inputMode="numeric" pattern="\d{1,8}" dir="ltr" /></label>
+        <label><span>{t("deviceId")}</span><datalist id="inventory">{inventory.map(id=><option key={id} value={id}/>)}</datalist><input list="inventory" name="id" required inputMode="numeric" pattern="\d{1,8}" dir="ltr" /></label>
         <button className="primary" disabled={busy}>{t("addDevice")}</button>
       </form>
       {problem && <p role="alert" className="problem">{error(problem)}</p>}

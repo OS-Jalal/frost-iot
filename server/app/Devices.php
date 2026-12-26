@@ -42,7 +42,10 @@ final class Devices
     {
         $extra = $main->get('devices', []);
         if ($id === self::ids($main, $config)[0] || !in_array($id, $extra, true)) return false;
-        $main->put('devices', array_values(array_diff($extra, [$id])));
+        $main->tx(function () use ($main, $extra, $id) {
+            $main->run('delete from user_devices where device = ?', [$id]);
+            $main->put('devices', array_values(array_diff($extra, [$id])));
+        });
         return true;
     }
 }

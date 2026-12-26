@@ -16,6 +16,7 @@ function seeded(): Db {
     $db = Db::open(':memory:');
     Auth::create($db, 'boss', PASS, 'admin');
     Auth::create($db, 'guest', PASS, 'viewer');
+    $db->run("insert into user_devices values(2,'1112')");
     return $db;
 }
 function call(Api $api, string $method, string $route, array $query = [], array $body = [], ?array $user = null): array {

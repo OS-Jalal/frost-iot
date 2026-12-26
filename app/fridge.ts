@@ -56,6 +56,13 @@ export const labDevice = {
   high: 8,
   url: "/api/fridge",
 };
+/** The device this page shows: the embedding shell passes it in the query string. */
+export const deviceId = () => {
+  if (typeof window === "undefined") return labDevice.id;
+  const id = new URLSearchParams(location.search).get("device") ?? "";
+  return /^\d{1,8}$/.test(id) ? id : labDevice.id;
+};
+export const deviceFor = (id: string) => ({ ...labDevice, id, place: "Hiva · " + id });
 export function waveform(f: Fit, seconds: number) {
   const phase = (seconds - f.t0) / f.T,
     u = phase - Math.floor(phase),
@@ -205,7 +212,7 @@ export function analyze(rows: Point[], dev: Device, guard: Guard): Guard {
 }
 function degree(r: Raw, k: "C" | "D", cfg: Setup) {
   const raw = r.inputs[k];
-  if (raw == null || !Number.isFinite(raw)) return;
+  if (raw == null || raw === -153 || !Number.isFinite(raw)) return;
   const t = raw / (k === cfg.probe ? cfg.divisor : 100);
   if (t >= -55 && t < 85) return t;
 }
@@ -234,6 +241,7 @@ export function normalize(
   const samples: Point[] = [];
   const power: PowerRow[] = [];
   let previous: Raw | undefined;
+  let lastDrop = 0;
   for (const raw of rows) {
     const ts = raw.ts,
       t = degree(raw, cfg.probe, cfg);
@@ -264,7 +272,9 @@ export function normalize(
     };
     if (prev && prev.ts === before?.ts && ts - prev.ts <= continuity) {
       const diff = t - prev.t;
-      const cooling = diff <= -0.12 ? true : diff >= 0.05 ? false : prev.on;
+      if (diff <= -0.12) lastDrop = ts;
+      const carried = prev.on && ts - lastDrop > 600000 ? undefined : prev.on;
+      const cooling = diff <= -0.12 ? true : diff >= 0.05 ? false : carried;
       prev.on = cooling;
       p.on = cooling;
     } else if (prev) prev.on = undefined;

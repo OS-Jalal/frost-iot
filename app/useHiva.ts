@@ -4,7 +4,8 @@ import { normalize, type Setup } from "./fridge";
 import type { Device } from "./data";
 async function packet(path: string, signal: AbortSignal) {
   const r = await fetch("/api/fridge" + path, { cache: "no-store", signal });
-  if (!r.ok) throw Error("Unavailable");
+  // 403/404 mean access to this device was withdrawn: the caller must drop what it still shows.
+  if (!r.ok) throw Error(r.status === 403 || r.status === 404 ? "Forbidden" : "Unavailable");
   const x = (await r.json()) as Packet;
   if (!Array.isArray(x.rows) || !x.rows.length || !Number.isFinite(x.checked))
     throw Error("Malformed");
@@ -43,8 +44,9 @@ export function useHiva(
         setArchive(a);
         missing(false);
         nextHistory = Date.now() + 115000;
-      } catch {
+      } catch (e) {
         if (!stopped) {
+          if (e instanceof Error && e.message === "Forbidden") setArchive(undefined);
           missing(true);
           nextHistory = Date.now() + 30000;
         }
@@ -65,8 +67,11 @@ export function useHiva(
           fail(false);
           setEnd(Date.now());
         }
-      } catch {
-        if (!stopped) fail(true);
+      } catch (e) {
+        if (!stopped) {
+          if (e instanceof Error && e.message === "Forbidden") setLive(undefined);
+          fail(true);
+        }
       } finally {
         fetching = false;
         if (!stopped) spin(false);

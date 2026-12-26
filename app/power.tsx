@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Zap, RadioTower, SlidersHorizontal } from "lucide-react";
-import { consumption, type PowerRow, type Setup } from "./fridge";
+import { consumption, deviceId, type PowerRow, type Setup } from "./fridge";
 import { channels, type Channel } from "./hiva";
 import { type Feed, type Point, hour, clock, stamp, num, fa } from "./data";
 import { sec } from "./monitor";
@@ -46,7 +46,7 @@ export function Calibration({
     >
       <h2>
         <SlidersHorizontal />
-        حسگر و برق دستگاه ۱۱۱۲
+        حسگر و برق دستگاه {deviceId()}
       </h2>
       <div className="pair">
         <label>
@@ -368,7 +368,7 @@ export function Tracker({
     <section className="panel deck electricity">
       <h2>
         <RadioTower />
-        اتصال مستقیم دستگاه ۱۱۱۲
+        اتصال مستقیم دستگاه {deviceId()}
       </h2>
       <div className="wStats">
         {[

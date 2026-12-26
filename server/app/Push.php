@@ -55,7 +55,11 @@ final class Push
     /** @param callable(string,list<string>):int|null $post returns the HTTP status */
     public static function notify(Db $db, array $config, int $now, ?callable $post = null): void
     {
-        $subscriptions = $db->all('select endpoint from push order by random()');
+        // Only accounts that can still see a device are woken: a viewer without access, or one whose
+        // account no longer exists, gets nothing. The push itself carries no content.
+        $subscriptions = $db->all("select p.endpoint from push p join users u on u.id = p.user_id
+            where u.role = 'admin' or exists (select 1 from user_devices d where d.user_id = u.id)
+            order by random()");
         $deadline = microtime(true) + 20;
         if (!$subscriptions) return;
         $post ??= self::post(...);

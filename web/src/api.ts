@@ -23,6 +23,12 @@ export type Settings = Record<string, string | number | boolean>;
 
 export type DeviceInfo = { id: string; name: string };
 
+/** Browser storage that belongs to an account/device pair, shared by the shell and the 3D page. */
+export const prefsPrefixes = ["viewer-", "liquid-"] as const;
+export function forgetDevicePrefs(account: number, device: string) {
+  try { for (const p of prefsPrefixes) localStorage.removeItem(p + account + "-" + device); } catch { /* private mode */ }
+}
+
 let device = "";
 /** All data requests are for this device; empty means the primary one. */
 export const selectDevice = (id: string) => { device = id; };
@@ -49,6 +55,8 @@ export async function request<T>(method: string, route: string, params: Record<s
   const json = (await response.json().catch(() => null)) as { error?: string } | null;
   if (!response.ok || json === null) {
     if (response.status === 401 && route !== "login") dispatchEvent(new Event("frost:logout"));
+    // The device was withdrawn from this account: the shell must refresh the list and drop what it shows.
+    if (response.status === 404 && json?.error === "no_device") dispatchEvent(new Event("frost:revoked"));
     throw new ApiError(response.status, json?.error ?? "server");
   }
   return json as T;
@@ -64,7 +72,7 @@ export function useApi<T>(route: string, params: Record<string, string | number>
     const load = () =>
       request<T>("GET", route, params).then(
         (data) => !stopped && set({ key, data }),
-        (e: ApiError) => !stopped && set((s) => ({ key, data: s.key === key ? s.data : undefined, error: e.code })),
+        (e: ApiError) => !stopped && set((s) => ({ key, data: s.key === key && e.code !== "no_device" ? s.data : undefined, error: e.code })),
       );
     void load();
     const tick = () => { if (!document.hidden) void load(); };

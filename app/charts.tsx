@@ -1,5 +1,6 @@
 "use client";
-import { useState, useId } from "react";
+import type { MachineState } from "./scene";
+import { useEffect, useRef, useState, useId } from "react";
 import {
   ChartNoAxesCombined,
   Maximize2,
@@ -271,6 +272,27 @@ export function Chart({ points, dev, end, range, set }: Props) {
     </section>
   );
 }
+function CabinetPreview({p}: {p?: Point}) {
+  const host = useRef<HTMLSpanElement>(null);
+  const [failed, setFailed] = useState(false);
+  const live = useRef<MachineState>({
+    open:false, flat:false, hot:false, parts:false, scan:false, tone:"#20caff"
+  });
+  useEffect(() => {
+    live.current = {...live.current, reading:p, open:!!p?.door, stale:!p};
+  }, [p]);
+  useEffect(() => {
+    let disposed = false;
+    let scene: {dispose():void} | undefined;
+    import("./scene").then(({createScene}) => {
+      if (!disposed && host.current) scene = createScene(host.current,live,true);
+    }).catch(() => { if (!disposed) setFailed(true); });
+    return () => { disposed = true; scene?.dispose(); };
+  }, []);
+  return failed ? <img src="/fridge.png" alt="" /> :
+    <span ref={host} className="cabinetPreview" aria-hidden="true" />;
+}
+
 export function Twin({
   p,
   open,
@@ -299,7 +321,7 @@ export function Twin({
       <button onClick={open} className="render" aria-label="بررسی مدل دستگاه">
         <span className="floor" />
         <span className="halo" />
-        <img src="/fridge.png" alt="یخچال دو در صنعتی" />
+        <CabinetPreview p={p} />
         <span className="readout temp">
           <Thermometer size={17} />
           <b dir="ltr">{num(p?.t)}°C</b>

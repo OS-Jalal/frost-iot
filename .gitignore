@@ -60,3 +60,6 @@ server/public/manifest.webmanifest
 server/public/*.woff2
 server/public/Vazirmatn-LICENSE.txt
 server/public/sw.js
+
+server/public/liquid/
+server/public/wire/

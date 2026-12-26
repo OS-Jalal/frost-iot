@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>مستند کامل فراست</title>
+<style>
+@font-face{font-family:Vazirmatn;src:url(../web/public/vazirmatn-arabic-wght-normal.woff2) format("woff2");font-weight:100 900;unicode-range:U+0600-06FF,U+200C-200E,U+FB50-FDFF,U+FE70-FEFF}
+@font-face{font-family:Vazirmatn;src:url(../web/public/vazirmatn-latin-wght-normal.woff2) format("woff2");font-weight:100 900}
+@page{size:A4;margin:16mm 15mm}
+*{print-color-adjust:exact;-webkit-print-color-adjust:exact}
+body{font:13.5px/1.95 Vazirmatn,Tahoma,sans-serif;color:#19334b;max-width:800px;margin:auto;padding:0 12px}
+h1{font-size:30px;color:#0b5f7a;margin:0}
+h2{font-size:19px;color:#0b5f7a;border-bottom:2px solid #17acbf;padding-bottom:6px;margin:30px 0 12px;break-after:avoid}
+h3{font-size:15px;color:#12708c;margin:18px 0 6px;break-after:avoid}
+table{width:100%;border-collapse:collapse;margin:8px 0 14px;font-size:12.5px}
+th,td{border:1px solid #c9d8e4;padding:5px 9px;text-align:right;vertical-align:top}
+th{background:#12708c;color:#fff}
+tr{break-inside:avoid}
+code,pre,bdi{direction:ltr;unicode-bidi:isolate;font-family:Consolas,monospace;font-size:12px}
+pre{background:#f1f6fa;border:1px solid #c9d8e4;border-radius:8px;padding:10px 14px;text-align:left;white-space:pre-wrap;break-inside:avoid}
+aside{background:#e8f6fb;border-right:4px solid #158fba;padding:10px 14px;margin:12px 0;break-inside:avoid}
+figure{margin:12px 0;break-inside:avoid;text-align:center}
+img{max-width:100%;border-radius:10px;border:1px solid #c9d8e4}
+figcaption{font-size:12px;color:#6b7f90}
+.cover{padding:36px 0 8px}
+</style>
+</head>
+<body>
+
+<div class="cover">
+<h1>فراست (Frost IoT)</h1>
+<p>سامانهٔ پایش دمای یخچال و سردخانه: داشبورد سه‌بعدی، هشدار، گزارش اکسل و مدیریت دسترسی.<br>مستند کاربر، مدیر و توسعه‌دهنده · دی ۱۴۰۵</p>
+</div>
+
+<figure><img src="../docs/visual/Cabinet-home.png" alt="صفحهٔ اصلی"><figcaption>صفحهٔ اصلی: مدل سه‌بعدی و دمای لحظه‌ای</figcaption></figure>
+
+<h2>۱. فراست چه می‌کند؟</h2>
+<ul>
+<li>دمای دستگاه را از سرویس هیوا می‌خواند و سابقه را ذخیره می‌کند.</li>
+<li>وضعیت را روی داشبورد و مدل سه‌بعدی یخچال نشان می‌دهد.</li>
+<li>هنگام خطر، در ربات بله و اعلان مرورگر هشدار می‌دهد.</li>
+<li>گزارش اکسل، CSV و چاپ می‌سازد.</li>
+<li>چند دستگاه و چند حساب با دسترسی جدا را مدیریت می‌کند.</li>
+</ul>
+
+<h3>اجزا</h3>
+<table>
+<tr><th>بخش</th><th>فناوری</th><th>پوشه</th></tr>
+<tr><td>رابط شیشه‌ای و مدل سه‌بعدی</td><td>React و Three.js</td><td><code>app/</code></td></tr>
+<tr><td>پوستهٔ ورود، گزارش‌ها و تنظیمات</td><td>React و Vite</td><td><code>web/</code></td></tr>
+<tr><td>ساخت نسخهٔ نهایی و ترجمهٔ انگلیسی</td><td>Node.js</td><td><code>standalone/</code></td></tr>
+<tr><td>سرور، هشدار، گزارش و ربات</td><td>PHP 8.1+ و SQLite</td><td><code>server/</code></td></tr>
+</table>
+<p>مسیر داده: <b>حسگر ← هیوا ← سرور فراست (cron) ← SQLite ← داشبورد، هشدار و گزارش</b>. توکن هیوا فقط در سرور است و به مرورگر نمی‌رسد.</p>
+
+<h2>۲. ورود و نقش‌ها</h2>
+<table>
+<tr><th>امکان</th><th>مدیر کل</th><th>کاربر عادی</th></tr>
+<tr><td>دیدن داشبورد، نمودار، رخداد و گزارش</td><td>همهٔ دستگاه‌ها</td><td>فقط دستگاه‌های اختصاص‌داده‌شده</td></tr>
+<tr><td>تأیید هشدار و نوشتن یادداشت</td><td>دارد</td><td>روی دستگاه‌های خودش</td></tr>
+<tr><td>تنظیم آستانه‌ها</td><td>دارد</td><td>ندارد</td></tr>
+<tr><td>مدیریت کاربران و دستگاه‌ها، وضعیت سامانه</td><td>دارد</td><td>ندارد</td></tr>
+<tr><td>اعلان شخصی روی گوشی یا کامپیوتر</td><td>دارد</td><td>دارد</td></tr>
+</table>
+<ul>
+<li>کاربر تازه هیچ دستگاهی ندارد تا مدیر از «تنظیمات ← کاربران ← دستگاه‌ها» اختصاص دهد.</li>
+<li>لغو دسترسی از همان درخواست بعدی اعمال می‌شود. صفحهٔ باز حداکثر ظرف حدود ۳۰ ثانیه داده را پاک می‌کند.</li>
+<li>ورود یا خروج در یک تب، تب‌های دیگر را هم به‌روز می‌کند.</li>
+<li>بعد از چند تلاش ناموفق، ورود موقتاً محدود می‌شود. نشست پس از ۲۴ ساعت بی‌کاری یا ۷ روز تمام می‌شود.</li>
+</ul>
+<figure><img src="../docs/visual/Cabinet-login.png" alt="ورود" style="max-width:70%"><figcaption>صفحهٔ ورود</figcaption></figure>
+
+<h2>۳. کار با داشبورد</h2>
+<ul>
+<li><b>مدل سه‌بعدی:</b> با کشیدن بچرخانید. دکمه‌های «باز کردن درب»، «قطعات»، «حرارتی» و بازنشانی زیر مدل هستند.</li>
+<li><b>جزئیات پایش:</b> نمودار دما، وضعیت تخمینی کمپرسور و مصرف برق.</li>
+<li><b>زبان و پوسته:</b> فارسی (راست‌چین) و انگلیسی، حالت روشن و تیره.</li>
+<li><b>خط تیره (—)</b> یعنی دادهٔ معتبر نیست. آن را صفر حساب نکنید.</li>
+</ul>
+<figure><img src="../docs/visual/Cabinet-detail.png" alt="جزئیات"><figcaption>صفحهٔ جزئیات</figcaption></figure>
+<aside>باز کردن درب و نمای حرارتی فقط نمایشی‌اند. سامانه حسگر در یا حسگر جدا برای طبقه‌ها ندارد.</aside>
+
+<h2>۴. هشدارها</h2>
+<table>
+<tr><th>هشدار</th><th>چه وقت</th></tr>
+<tr><td>دمای بالا / دمای پایین</td><td>خروج از محدوده به مدت «تأخیر هشدار». اگر از حد بیشتر از «فاصلهٔ بحرانی» دور شود، فوری و بحرانی است.</td></tr>
+<tr><td>توقف ارسال دستگاه</td><td>بیش از ۵ دقیقه دادهٔ تازه نرسد.</td></tr>
+<tr><td>قطع ارتباط با سرور داده</td><td>دو بار پیاپی دریافت از هیوا شکست بخورد.</td></tr>
+<tr><td>خطای حسگر دما</td><td>مقدار حسگر نامعتبر باشد.</td></tr>
+<tr><td>ثبات غیرعادی حسگر</td><td>دست‌کم ۸ قرائت در ۲۰ دقیقه کاملاً یکسان باشد.</td></tr>
+<tr><td>کمپرسور پرکار (تخمین)</td><td>کارکرد در ۶ ساعت بیش از حد تنظیم‌شده باشد.</td></tr>
+<tr><td>سرمایش دیده نمی‌شود</td><td>در بازهٔ تنظیم‌شده دما بالا برود و افتی دیده نشود.</td></tr>
+<tr><td>جهش سریع دما</td><td>در ۶ دقیقه بیش از حد تنظیم‌شده بالا برود. فقط ثبت می‌شود و پیام ندارد.</td></tr>
+</table>
+<p>هشدار تأییدنشده در بازهٔ «یادآوری» دوباره ارسال می‌شود و بعد از رفع مشکل پیام «رفع مشکل» می‌رود. پایش و ارسال هشدار به اجرای cron نیاز دارد.</p>
+
+<h2>۵. گزارش‌ها و اکسل</h2>
+<p>در صفحهٔ «گزارش‌ها» بازهٔ روز، هفته یا ماه را انتخاب کنید و «اکسل»، «CSV» یا «چاپ» را بزنید. دکمهٔ اکسل داشبورد شیشه‌ای بازهٔ انتخاب‌شدهٔ همان صفحه را می‌دهد. فایل اکسل فارسی، راست‌چین و با تاریخ شمسی است.</p>
+<table>
+<tr><th>شیت</th><th>محتوا</th></tr>
+<tr><td><b>خلاصه</b></td><td>دستگاه، محل، بازه، حدهای مجاز، کمینه/میانگین/بیشینه، مدت و درصد خارج از محدوده، کارکرد و دفعات روشن شدن کمپرسور، برق، پوشش داده و تعداد هشدار</td></tr>
+<tr><td><b>روزانه</b></td><td>همان شاخص‌ها برای هر روز</td></tr>
+<tr><td><b>ساعتی</b></td><td>همان شاخص‌ها برای هر ساعت</td></tr>
+<tr><td><b>هشدارها</b></td><td>نوع، شدت، شروع، پایان، مدت، دمای شروع و بدترین دما، تأییدکننده، زمان تأیید و یادداشت</td></tr>
+<tr><td><b>قرائت‌ها</b></td><td>همهٔ نمونه‌ها: تاریخ شمسی، ساعت، زمان میلادی برای مرتب‌سازی و Pivot، دما، وضعیت، رطوبت و کمپرسور</td></tr>
+<tr><td><b>نمودار</b></td><td>روند کمینه، میانگین و بیشینه با خط حدهای مجاز (ساعتی تا حدود یک هفته، بعد از آن روزانه)</td></tr>
+</table>
+<ul>
+<li>خانهٔ <span style="background:#fbd5d2">قرمز</span> بالاتر و خانهٔ <span style="background:#d5e6fb">آبی</span> پایین‌تر از محدوده است.</li>
+<li>سرستون‌ها ثابت می‌مانند، فیلتر دارند و چاپ در عرض یک صفحه تنظیم شده است.</li>
+<li>هر فایل مربوط به یک دستگاه است: دستگاهی که در همان لحظه انتخاب شده.</li>
+</ul>
+<figure><img src="../docs/visual/excel-chart.png" alt="نمودار اکسل"><figcaption>شیت نمودار (داده‌ها آزمایشی‌اند)</figcaption></figure>
+
+<h3>محاسبه‌ها</h3>
+<ul>
+<li>دما = مقدار خام ورودی ÷ مقسوم‌علیه. برای دستگاه ۱۱۱۲ ورودی C و عدد ۱۰۰. مقدار خطای حسگر کنار گذاشته می‌شود.</li>
+<li>افت دست‌کم ۰٫۱۲ درجه بین دو نمونه یعنی کمپرسور روشن، افزایش دست‌کم ۰٫۰۵ درجه یعنی خاموش.</li>
+<li>فاصلهٔ بیش از ۱۸۰ ثانیه بین نمونه‌ها در هیچ زمان‌سنجی حساب نمی‌شود. «پوشش داده» سهم زمان دارای داده است.</li>
+<li>برق = مدت روشن × توان کارکرد + مدت خاموش × توان استراحت.</li>
+</ul>
+<aside>کمپرسور و برق <b>تخمین</b> از روی دما هستند. برای هزینهٔ دقیق کنتور لازم است.</aside>
+
+<h2>۶. تنظیمات هر دستگاه</h2>
+<table>
+<tr><th>تنظیم</th><th>پیش‌فرض</th></tr>
+<tr><td>حد پایین و بالا</td><td>۲ و ۸ درجه</td></tr>
+<tr><td>فاصلهٔ بحرانی</td><td>۳ درجه</td></tr>
+<tr><td>تأخیر هشدار / یادآوری</td><td>۳۰۰ / ۱۸۰۰ ثانیه</td></tr>
+<tr><td>توان کارکرد / استراحت</td><td>۱۸۰ / ۸ وات</td></tr>
+<tr><td>حد کارکرد کمپرسور</td><td>۶۰ درصد</td></tr>
+<tr><td>زمان بدون سرمایش</td><td>۱۲۰ دقیقه</td></tr>
+<tr><td>جهش دما</td><td>۲ درجه</td></tr>
+</table>
+<p><b>افزودن دستگاه:</b> «تنظیمات ← دستگاه‌ها» و وارد کردن شمارهٔ هیوا (حداکثر ۱۰ دستگاه). دادهٔ هر دستگاه جدا ذخیره می‌شود و حذف آن سابقه را پاک نمی‌کند.</p>
+<figure><img src="../docs/visual/Cabinet-mobile.png" alt="موبایل" style="max-height:420px"><figcaption>نمای موبایل</figcaption></figure>
+
+<h2>۷. اجرای محلی</h2>
+<p>نیازمندی‌ها: Node.js 22.13 یا بالاتر و PHP 8.1 یا بالاتر با <code>curl</code>، <code>openssl</code>، <code>pdo_sqlite</code> و <code>gd</code>.</p>
+<pre>npm ci
+Copy-Item server/config.example.php server/config.php   # first time only
+npm run build:web
+./server/dev.ps1 serve      # http://127.0.0.1:8765
+./server/dev.ps1 cron       # one monitoring cycle
+./server/dev.ps1 test
+npx tsc --noEmit</pre>
+<p>اگر فایل تنظیمات بیرون از پروژه است، مسیرش را در متغیر <code>FROST_CONFIG</code> بگذارید. ساخت مدیر جدید از خط فرمان (رمز هنگام تایپ دیده می‌شود):</p>
+<pre>./server/dev.ps1 user NAME admin</pre>
+<table>
+<tr><th>کلید تنظیمات</th><th>کاربرد</th></tr>
+<tr><td><code>hiva_jwt</code>، <code>hiva_usr</code></td><td>دسترسی به هیوا</td></tr>
+<tr><td><code>device_id</code></td><td>دستگاه اصلی</td></tr>
+<tr><td><code>setup_key</code></td><td>فقط برای ساخت اولین مدیر (دست‌کم ۱۶ نویسه)</td></tr>
+<tr><td><code>bale_token</code>، <code>bot_code</code></td><td>ربات بله (اختیاری)</td></tr>
+<tr><td><code>site_url</code></td><td>نشانی سایت</td></tr>
+</table>
+<aside>فایل <code>config.php</code> و پوشهٔ <code>data</code> رمز و دادهٔ واقعی دارند. هیچ‌وقت در گیت، چت یا zip نگذارید.</aside>
+
+<h2>۸. انتشار روی هاست</h2>
+<ol>
+<li>اول از سایت فعلی و دادهٔ آن پشتیبان بگیرید.</li>
+<li>با <code>./server/package.ps1</code> دو بسته بسازید: <code>Private.zip</code> (بیرون از <code>public_html</code>) و <code>Web.zip</code> (ریشهٔ سایت).</li>
+<li>در به‌روزرسانی، <code>config.php</code> و <code>data</code> روی هاست را جایگزین نکنید.</li>
+<li>Cron هر دقیقه: <code>php /home/USER/frost-v2-private/bin/cron.php</code></li>
+<li>اعلان مرورگر فقط روی HTTPS کار می‌کند.</li>
+</ol>
+<p>جزئیات نصب اولیه و انتقال ربات در <code>server/README-fa.md</code> است.</p>
+
+<h2>۹. API داخلی</h2>
+<p>همه به شکل <code>api.php?r=NAME</code>. درخواست‌های غیر GET سرآیند <code>X-Frost: 1</code> و بدنهٔ JSON لازم دارند. پارامتر <code>device</code> دستگاه را انتخاب می‌کند.</p>
+<table>
+<tr><th>مسیر</th><th>کار</th><th>دسترسی</th></tr>
+<tr><td><code>POST setup, login, logout</code></td><td>راه‌اندازی، ورود، خروج</td><td>عمومی</td></tr>
+<tr><td><code>GET me, devices</code></td><td>حساب و دستگاه‌های مجاز</td><td>کاربر</td></tr>
+<tr><td><code>GET live, glass, history, stats, report, hourly, samples</code></td><td>داده و آمار</td><td>کاربر</td></tr>
+<tr><td><code>GET events, POST ack</code></td><td>رخدادها و تأیید</td><td>کاربر</td></tr>
+<tr><td><code>GET export</code></td><td>CSV، یا اکسل با <code>format=xlsx</code>؛ بازه با <code>from</code> و <code>to</code></td><td>کاربر</td></tr>
+<tr><td><code>GET settings</code> / <code>PUT settings</code></td><td>تنظیمات دستگاه</td><td>کاربر / مدیر</td></tr>
+<tr><td><code>users, health, inventory, POST/DELETE devices</code></td><td>مدیریت</td><td>مدیر</td></tr>
+<tr><td><code>GET/POST/DELETE push</code></td><td>اعلان مرورگر</td><td>کاربر</td></tr>
+</table>
+
+<h2>۱۰. امنیت</h2>
+<ul>
+<li>مجوزها در سرور بررسی می‌شوند، نه فقط در رابط.</li>
+<li>رمزها هش می‌شوند. کوکی نشست <code>HttpOnly</code> و <code>SameSite=Strict</code> است.</li>
+<li>محافظت در برابر درخواست بین‌سایتی و محدودیت تلاش ورود وجود دارد.</li>
+<li>متن کاربر در اکسل هرگز فرمول اجرا نمی‌شود.</li>
+<li>توکنی که در چت یا پیام فرستاده شده باید عوض شود.</li>
+</ul>
+
+<h2>۱۱. عیب‌یابی</h2>
+<table>
+<tr><th>مشکل</th><th>بررسی</th></tr>
+<tr><td>دادهٔ تازه نمی‌آید</td><td>برق دستگاه، اجرای cron، اعتبار توکن هیوا، «وضعیت سامانه»</td></tr>
+<tr><td>هشدار بله نمی‌رسد</td><td>cron، توکن ربات، ارسال <code>/start</code> با کد ربات</td></tr>
+<tr><td>«دستگاهی در دسترس نیست»</td><td>اختصاص دستگاه توسط مدیر</td></tr>
+<tr><td>تست اعلان خطای ساخت کلید می‌دهد</td><td>تست‌ها را با <code>./server/dev.ps1 test</code> اجرا کنید</td></tr>
+<tr><td>تغییر رابط دیده نمی‌شود</td><td><code>npm run build:web</code> و بارگذاری دوبارهٔ صفحه</td></tr>
+</table>
+
+<h2>۱۲. محدودیت‌ها و کارهای بعدی</h2>
+<ul>
+<li>ورود با حساب هیوا هنوز ممکن نیست: API رسمی احراز هویت تحویل نشده است.</li>
+<li>داده‌ها به تفکیک شرکت سازمان‌دهی نمی‌شوند؛ دسترسی به تفکیک دستگاه است.</li>
+<li>پیام‌های ربات بله برای همهٔ مشترکان ربات ارسال می‌شود. اعلان مرورگر هم ممکن است برای هشدار دستگاه دیگر بیدار شود، بدون نمایش محتوای آن.</li>
+<li>گزارش اکسل تجمیعی همهٔ دستگاه‌ها هنوز وجود ندارد.</li>
+<li>سازگاری هر مدل تازهٔ دستگاه (کانال و ضریب) باید با هیوا تأیید شود.</li>
+</ul>
+</body>
+</html>

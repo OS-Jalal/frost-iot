@@ -329,7 +329,7 @@ export function Viewer({
         <div className="sensor compressor" data-off={!p?.on}>
           <span>
             <Fan className={p?.on ? "spinning" : ""} />
-            {dev.id === "1112" ? "کمپرسور تخمینی" : "کمپرسور"}
+            کمپرسور تخمینی
           </span>
           <strong>{statusText(p)}</strong>
         </div>
@@ -584,7 +584,8 @@ export function TwinDetail({ dev, p, day, end, last: lastRow, guard }: Props) {
       c: "amber",
     },
   ];
-  if (dev.id === "1112") {
+  // The compressor state is estimated from temperature for every device, never measured.
+  {
     metrics[0] = {
       title: history
         ? "دمای بازپخش"
@@ -662,9 +663,7 @@ export function TwinDetail({ dev, p, day, end, last: lastRow, guard }: Props) {
           <div className="traceTitle">
             <h2>
               <ChartSpline />
-              {dev.id === "1112"
-                ? "دما و تخمین کمپرسور"
-                : "دما و عملکرد کمپرسور"}
+              دما و تخمین کمپرسور
             </h2>
             <div className="modeSwitch">
               {[2, 6, 24].map((h) => (

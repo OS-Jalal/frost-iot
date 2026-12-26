@@ -938,3 +938,4 @@ background:linear-gradient(125deg,#61dce52b,#498cff30),var(--frost);border-color
 @media(max-width:1000px){.app:not(.opened) aside{right:0}.app.opened aside{width:min(275px,85vw)}}
 @media(max-width:660px){.body header{margin:0;padding:0 10px}.subglass{width:100%;border-radius:18px}.subglass button{flex:1 1 27%;font-size:.79rem;padding:8px 3px}.body .panel{border-radius:19px}}
 }
+.manageGlass{display:inline-flex;align-items:center;justify-content:center;min-height:36px}.showHeader .manageGlass{padding-inline:7px}@media(max-width:500px){.showHeader .manageGlass{padding:4px;min-height:30px}.showHeader .glassTools{gap:4px}}

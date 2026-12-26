@@ -30,6 +30,7 @@ import {
   num,
   fa,
 } from "./data";
+import { deviceId } from "./fridge";
 export const sec = (ts?: number) =>
   ts
     ? fmt(ts, {
@@ -87,7 +88,7 @@ export function MonitorLine({
                 " · " +
                 age(ts, now) +
                 " پیش"
-              : "Hiva · 1112"}
+              : "Hiva · " + deviceId()}
           </small>
         </div>
       </div>
@@ -169,7 +170,7 @@ export function Probes({
       </div>
       <div className="footnote">
         <span>
-          مقادیر از دستگاه ۱۱۱۲ · ضریب دما در تنظیمات قابل تغییر است.
+          مقادیر از دستگاه {deviceId()} · ضریب دما در تنظیمات قابل تغییر است.
         </span>{" "}
       </div>
     </section>

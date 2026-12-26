@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+use Frost\Auth;
 use Frost\Db;
 use Frost\Push;
 
@@ -30,6 +31,7 @@ test('the VAPID token is signed with the published key', function () {
 });
 test('dead subscriptions are removed after a send', function () {
     $db = Db::open(':memory:');
+    Auth::create($db, 'boss', PASS, 'admin');
     $db->run("insert into push values ('https://fcm.googleapis.com/a', 1), ('https://fcm.googleapis.com/b', 1)");
     $seen = [];
     Push::notify($db, ['site_url' => 'https://x.test/'], T0, function (string $url, array $headers) use (&$seen) {
@@ -38,4 +40,28 @@ test('dead subscriptions are removed after a send', function () {
     });
     same(2, count($seen));
     same(['https://fcm.googleapis.com/b'], array_column($db->all('select endpoint from push'), 'endpoint'));
+});
+test('only accounts that can see a device are woken', function () {
+    $db = Db::open(':memory:');
+    Auth::create($db, 'boss', PASS, 'admin');   // 1
+    Auth::create($db, 'guest', PASS, 'viewer'); // 2, allowed
+    Auth::create($db, 'other', PASS, 'viewer'); // 3, no access
+    $db->run("insert into user_devices values (2, '1112')");
+    $db->run("insert into push values ('https://fcm.googleapis.com/admin', 1), ('https://fcm.googleapis.com/guest', 2),
+        ('https://fcm.googleapis.com/other', 3), ('https://fcm.googleapis.com/gone', 99)");
+    $seen = [];
+    Push::notify($db, ['site_url' => 'https://x.test/'], T0, function (string $url, array $headers) use (&$seen) {
+        $seen[] = basename($url);
+        return 201;
+    });
+    sort($seen);
+    same(['admin', 'guest'], $seen);
+    // Withdrawing the last device stops the wake-ups at once.
+    $db->run('delete from user_devices where user_id = 2');
+    $seen = [];
+    Push::notify($db, ['site_url' => 'https://x.test/'], T0, function (string $url, array $headers) use (&$seen) {
+        $seen[] = basename($url);
+        return 201;
+    });
+    same(['admin'], $seen);
 });

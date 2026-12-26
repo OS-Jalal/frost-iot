@@ -11,6 +11,9 @@ use Frost\{Api, Bale, Bot, Db};
 
 ini_set('display_errors', '0');
 header('Cache-Control: no-store');
+header('Referrer-Policy: no-referrer');
+header("Content-Security-Policy: default-src 'none'; frame-ancestors 'none'");
+header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
 
 function reply(int $status, array $body): never
@@ -55,10 +58,18 @@ try {
     if ($method !== 'GET' && ($_SERVER['HTTP_X_FROST'] ?? '') !== '1') reply(403, ['error' => 'csrf']);
 
     $secure = !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
+    if (($_SERVER['HTTP_SEC_FETCH_SITE'] ?? '') === 'cross-site') reply(403, ['error'=>'csrf']);
+    if ($method !== 'GET') {
+        if ((int)($_SERVER['CONTENT_LENGTH'] ?? 0) > 65536) reply(413,['error'=>'too_large']);
+        if (strtolower(trim(explode(';', $_SERVER['CONTENT_TYPE'] ?? '')[0])) !== 'application/json') reply(415,['error'=>'json_required']);
+        if ($raw !== '' && !is_array(json_decode($raw,true))) reply(400,['error'=>'invalid_json']);
+    }
+    ini_set('session.use_only_cookies','1');
+    ini_set('session.use_trans_sid','0');
     session_name('frost');
-    session_set_cookie_params(['lifetime' => 30 * 86400, 'path' => '/', 'secure' => $secure, 'httponly' => true, 'samesite' => 'Strict']);
+    session_set_cookie_params(['lifetime' => 7 * 86400, 'path' => '/', 'secure' => $secure, 'httponly' => true, 'samesite' => 'Strict']);
     ini_set('session.use_strict_mode', '1');
-    ini_set('session.gc_maxlifetime', (string) (30 * 86400));
+    ini_set('session.gc_maxlifetime', (string) (7 * 86400));
     // Own folder, so other sites on a shared host cannot expire these sessions early.
     $sessions = dirname($config['db']) . '/sessions';
     if (!is_dir($sessions)) mkdir($sessions, 0700, true);
@@ -67,12 +78,24 @@ try {
 
     // Re-read the account so deleted users lose access immediately.
     $user = null;
+    if (isset($_SESSION['uid']) && (time() - ($_SESSION['started'] ?? 0) >= 604800
+        || time() - ($_SESSION['seen'] ?? 0) >= 86400)) {
+        $_SESSION = [];
+        session_regenerate_id(true);
+    }
     if (isset($_SESSION['uid'])) {
-        $row = $db->one('select id, username, role from users where id = ?', [$_SESSION['uid']]);
-        if ($row) $user = ['id' => (int) $row['id'], 'username' => $row['username'], 'role' => $row['role']];
+        $row = $db->one('select id, username, role, password from users where id = ?', [$_SESSION['uid']]);
+        if (!$row || !hash_equals(hash('sha256',$row['password']), $_SESSION['binding'] ?? '')) {
+            $_SESSION = [];
+            session_regenerate_id(true);
+        } else {
+            $_SESSION['seen'] = time();
+            $user = ['id' => (int) $row['id'], 'username' => $row['username'], 'role' => $row['role']];
+        }
     }
     if ($method === 'POST' && $route === 'logout') {
         $_SESSION = [];
+        setcookie(session_name(), '', ['expires'=>1,'path'=>'/','secure'=>$secure,'httponly'=>true,'samesite'=>'Strict']);
         session_destroy();
         reply(200, ['ok' => true]);
     }
@@ -81,7 +104,10 @@ try {
     $result = $api->handle($method, $route, $_GET, $body, $user);
     if ($route === 'login' && $result['status'] === 200) {
         session_regenerate_id(true);
-        $_SESSION['uid'] = $result['body']['user']['id'];
+        $uid = $result['body']['user']['id'];
+        $hash = $db->value('select password from users where id = ?', [$uid]);
+        if (!$hash) reply(401,['error'=>'login_required']);
+        $_SESSION = ['uid'=>$uid,'started'=>time(),'seen'=>time(),'binding'=>hash('sha256',$hash)];
     }
     if (isset($result['body']['file'])) {
         header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
@@ -97,6 +123,6 @@ try {
     }
     reply($result['status'], $result['body']);
 } catch (Throwable $e) {
-    error_log('frost: ' . $e->getMessage());
+    error_log('frost: ' . get_class($e));
     reply(500, ['error' => 'server']);
 }

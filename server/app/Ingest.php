@@ -38,7 +38,7 @@ final class Ingest
         return $notify;
     }
 
-    private static function archive(callable $fetch, string $device, int $rows, int $now): array
+    public static function archive(callable $fetch, string $device, int $rows, int $now): array
     {
         $read = function (string $key) use ($fetch, $device, $rows): array {
             $data = $fetch("arrayjsonv4.php?tname=test81mini&row=$rows&id=$device&in=$key");

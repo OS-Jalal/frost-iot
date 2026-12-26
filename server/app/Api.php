@@ -9,9 +9,9 @@ final class Api
     private const ROUTES = [
         // "METHOD route" => minimum role (null = public)
         'POST setup' => null, 'POST login' => null,
-        'GET me' => 'viewer', 'GET live' => 'viewer', 'GET history' => 'viewer', 'GET stats' => 'viewer',
+        'GET glass'=>'viewer', 'GET inventory'=>'admin', 'GET me' => 'viewer', 'GET live' => 'viewer', 'GET history' => 'viewer', 'GET stats' => 'viewer',
         'GET report' => 'viewer', 'GET hourly' => 'viewer', 'GET samples' => 'viewer', 'GET events' => 'viewer', 'POST ack' => 'viewer', 'GET export' => 'viewer',
-        'GET settings' => 'viewer', 'PUT settings' => 'admin', 'GET health' => 'viewer',
+        'GET settings' => 'viewer', 'PUT settings' => 'admin', 'GET health' => 'admin', 'PUT users' => 'admin',
         'GET users' => 'admin', 'POST users' => 'admin', 'DELETE users' => 'admin',
         'GET push' => 'viewer', 'POST push' => 'viewer', 'DELETE push' => 'viewer',
         'GET devices' => 'viewer', 'POST devices' => 'admin', 'DELETE devices' => 'admin',
@@ -37,15 +37,19 @@ final class Api
         try {
             // Data routes read the selected device; accounts and devices always use the main database.
             $this->db = $this->main;
-            if (isset($query['device']) && !str_ends_with($route, 'users') && $route !== 'devices' && $route !== 'push') {
-                $ids = Devices::ids($this->main, $this->config);
-                if (!in_array($query['device'], $ids, true)) return self::error(404, 'no_device');
-                $this->db = Devices::open($this->main, $this->config, $query['device']);
+            if ($need !== null && !in_array($route, ['me','push','users','devices','inventory'], true)) {
+                $ids = $this->visible($user);
+                $id = $query['device'] ?? $ids[0] ?? null;
+                if (!in_array($id, $ids, true)) return self::error(404, 'no_device');
+                $query['device'] = $id;
+                $this->db = Devices::open($this->main, $this->config, $id);
             }
             return match ($key) {
                 'POST setup' => $this->setup($body),
                 'POST login' => $this->login($body),
                 'GET me' => self::ok(['user' => $user]),
+                'GET glass' => $this->glass($query),
+                'GET inventory' => self::ok(['ids'=>empty($this->config['hiva_usr']) ? [] : Hiva::inventory($this->config['hiva_usr'])]),
                 'GET live' => $this->live(),
                 'GET history' => $this->history($query),
                 'GET stats' => $this->stats($query),
@@ -58,13 +62,14 @@ final class Api
                 'GET settings' => self::ok(['settings' => Settings::all($this->db)]),
                 'PUT settings' => self::ok(['settings' => Settings::update($this->db, $body)]),
                 'GET health' => $this->health(),
-                'GET users' => self::ok(['users' => $this->db->all('select id, username, role from users order by id')]),
+                'GET users' => $this->users(),
+                'PUT users' => $this->assign($body),
                 'POST users' => $this->addUser($body),
                 'DELETE users' => $this->deleteUser($query),
                 'GET push' => self::ok(['key' => Push::keys($this->main)['public']]),
                 'POST push' => $this->subscribe($body, $user),
                 'DELETE push' => $this->unsubscribe($body, $user),
-                'GET devices' => $this->devices(),
+                'GET devices' => $this->devices($user),
                 'POST devices' => $this->addDevice($body),
                 'DELETE devices' => Devices::remove($this->main, $this->config, self::text($query, 'id'))
                     ? self::ok(['removed' => true]) : self::error(409, 'primary_device'),
@@ -81,7 +86,12 @@ final class Api
     private function setup(array $body): array
     {
         $key = (string) ($this->config['setup_key'] ?? '');
-        if (strlen($key) < 16 || !hash_equals($key, self::text($body, 'key'))) return self::error(403, 'bad_key');
+        $bucket = "setup:$this->ip";
+        if (Auth::throttled($this->db,$bucket,$this->now)) return self::error(429,'too_many_attempts');
+        if (strlen($key) < 16 || !hash_equals($key, self::text($body, 'key'))) {
+            Auth::failed($this->db,$bucket,$this->now);
+            return self::error(403, 'bad_key');
+        }
         return $this->db->tx(function () use ($body) {
             if ($this->db->value('select count(*) from users')) return self::error(409, 'already_set_up');
             Auth::create($this->db, self::text($body, 'username'), self::text($body, 'password'), 'admin');
@@ -91,7 +101,8 @@ final class Api
 
     private function login(array $body): array
     {
-        $name = strtolower(substr(self::text($body, 'username'), 0, 32));
+        $name = strtolower(self::text($body, 'username'));
+        if (strlen($name)>32 || strlen(self::text($body,'password'))>200) return self::error(401,'bad_login');
         $keys = ["ip:$this->ip", "user:$name"];
         foreach ($keys as $k) if (Auth::throttled($this->db, $k, $this->now)) return self::error(429, 'too_many_attempts');
         $user = Auth::verify($this->db, $name, self::text($body, 'password'));
@@ -120,6 +131,44 @@ final class Api
     private function series(int $from, int $to, array $s): array
     {
         return Analysis::series($this->db->samples($from - Analysis::GAP, $to + Analysis::GAP), $s);
+    }
+
+    private function glass(array $query): array
+    {
+        $id = $query['device'] ?? Devices::ids($this->main,$this->config)[0];
+        $history = ($query['view'] ?? '')==='history';
+        if ($history) {
+            // The local preview can be running without a cron worker.
+            if ($this->now - (int)$this->db->get('archive_at', 0) >= 300
+                && $this->now - (int)$this->db->get('glass_attempt', 0) >= 90) {
+                $this->db->put('glass_attempt', $this->now);
+                try {
+                    $count = (int)$this->db->value('select count(*) from samples');
+                    $historyRows = Ingest::archive($this->fetch, $id, $count < 100 ? 50 : 5, $this->now);
+                    if ($historyRows) {
+                        $this->db->addSamples($historyRows);
+                        $this->db->put('archive_at', $this->now);
+                    }
+                } catch (\Throwable) {
+                    // Preserve cached readings during upstream downtime.
+                }
+            }
+            $rows = $this->db->samples($this->now - 50*3600,$this->now);
+        } else {
+            try {
+                $data = ($this->fetch)("loglastjson81.php?id=$id");
+                $rows = [Sensor::latest($data,$id,$this->now)];
+                $this->db->addSamples($rows);
+            } catch (\Throwable) {return self::error(502,'unavailable');}
+        }
+        $items = [];
+        foreach ($rows as $r) {
+            $inputs = [];
+            foreach (Sensor::CHANNELS as $k) $inputs[strtoupper($k)] = $r[$k] ?? null;
+            if (!$history) foreach (['F','G','H'] as $k) $inputs[$k]=$data['input'.$k]??null;
+            $items[] = ['ts'=>$r['ts']*1000,'inputs'=>$inputs];
+        }
+        return self::ok(['rows'=>$items,'checked'=>time()*1000,'delay'=>$data['delay']??null]);
     }
 
     private function live(): array
@@ -234,23 +283,7 @@ final class Api
     private function workbook(int $from, int $to): array
     {
         $s = Settings::all($this->db);
-        $series = $this->series($from, $to, $s);
-        $readings = [['Tehran time', 'Temperature C', 'Humidity %', 'Compressor (estimate)']];
-        $days = [];
-        foreach ($series as $p) {
-            if ($p['ts'] < $from || $p['ts'] > $to) continue;
-            $readings[] = [date('Y-m-d H:i:s', $p['ts']), $p['t'], $p['rh'], $p['on'] === null ? null : (int) $p['on']];
-            $days[date('Y-m-d', $p['ts'])][] = $p;
-        }
-        $summary = [['Date', 'Lowest C', 'Average C', 'Highest C', 'Minutes out of range', 'Running %', 'kWh (estimate)', 'Readings']];
-        foreach ($days as $date => $slice) {
-            $st = Analysis::stats($slice, $slice[0]['ts'], $slice[count($slice) - 1]['ts'], $s);
-            $summary[] = [$date, $st['min'], round($st['avg'], 2), $st['max'],
-                $st['outside'] === null ? null : round($st['outside'] / 60, 1),
-                $st['duty'] === null ? null : round($st['duty'], 1),
-                $st['kwh'] === null ? null : round($st['kwh'], 4), $st['samples']];
-        }
-        return self::ok(['file' => Xlsx::build(['Daily' => $summary, 'Readings' => $readings])]);
+        return self::ok(['file' => Report::workbook($this->db, $this->series($from, $to, $s), $s, $from, $to, $this->now)]);
     }
 
     private function hourly(array $query): array
@@ -296,6 +329,7 @@ final class Api
     {
         $endpoint = self::text($body, 'endpoint');
         if (!Push::allowed($endpoint)) throw new \InvalidArgumentException('endpoint');
+        if (!$this->visible($user)) return self::error(404, 'no_device');
         $this->main->run('insert or replace into push(endpoint, user_id) values (?, ?)', [$endpoint, $user['id']]);
         // A handful of devices per account is plenty.
         $this->main->run('delete from push where user_id = ? and rowid not in
@@ -309,11 +343,11 @@ final class Api
         return self::ok(['subscribed' => false]);
     }
 
-    private function devices(): array
+    private function devices(array $user): array
     {
         $list = array_map(fn ($id) => [
             'id' => $id, 'name' => Settings::all(Devices::open($this->main, $this->config, $id))['name'],
-        ], Devices::ids($this->main, $this->config));
+        ], $this->visible($user));
         return self::ok(['devices' => $list]);
     }
 
@@ -321,6 +355,40 @@ final class Api
     {
         Devices::add($this->main, $this->config, self::text($body, 'id'), $this->fetch, $this->now);
         return self::ok(['created' => true]);
+    }
+
+    private function visible(array $user): array
+    {
+        $ids = Devices::ids($this->main, $this->config);
+        if ($user['role'] === 'admin') return $ids;
+        $allowed = array_column($this->main->all('select device from user_devices where user_id = ?', [$user['id']]), 'device');
+        return array_values(array_intersect($ids, $allowed));
+    }
+
+    private function users(): array
+    {
+        $users = $this->main->all('select id, username, role from users order by id');
+        foreach ($users as &$u) $u['devices'] = $this->visible($u);
+        return self::ok(['users'=>$users]);
+    }
+
+    private function assign(array $body): array
+    {
+        $uid = $body['id'] ?? null;
+        $ids = $body['devices'] ?? null;
+        if (!is_int($uid) || !is_array($ids) || !array_is_list($ids)) return self::error(400,'device');
+        return $this->main->tx(function () use ($uid, $ids) {
+            if ($this->main->value('select role from users where id = ?', [$uid]) !== 'viewer')
+                return self::error(400,'role');
+            $known = Devices::ids($this->main, $this->config);
+            foreach ($ids as $id) if (!in_array($id, $known, true)) return self::error(400,'device');
+            $this->main->run('delete from user_devices where user_id = ?', [$uid]);
+            foreach (array_unique($ids) as $id)
+                $this->main->run('insert into user_devices(user_id,device) values (?,?)', [$uid,$id]);
+            // Without any device the account must stop receiving wake-ups.
+            if (!$ids) $this->main->run('delete from push where user_id = ?', [$uid]);
+            return self::ok(['saved'=>true]);
+        });
     }
 
     private function addUser(array $body): array
@@ -338,6 +406,7 @@ final class Api
             if ($user['role'] === 'admin' && (int) $this->db->value("select count(*) from users where role = 'admin'") < 2) {
                 return self::error(409, 'last_admin');
             }
+            $this->db->run('delete from user_devices where user_id = ?', [$id]);
             $this->db->run('delete from users where id = ?', [$id]);
             $this->db->run('delete from push where user_id = ?', [$id]);
             return self::ok(['deleted' => true]);

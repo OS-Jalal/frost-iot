@@ -22,6 +22,7 @@ function config(): array
     $config += ['db' => dirname(__DIR__) . '/data/frost.sqlite', 'device_id' => '1112',
         'bale_token' => '', 'bot_code' => '', 'setup_key' => '', 'site_url' => ''];
     $config['bale_token'] = getenv('BALE_TOKEN') ?: $config['bale_token'];
+    $config['hiva_usr'] = trim(getenv('HIVA_USR') ?: ($config['hiva_usr'] ?? ''));
     return $config;
 }
 

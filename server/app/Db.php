@@ -28,6 +28,7 @@ final class Db
     create table if not exists users(
         id integer primary key, username text not null unique collate nocase,
         password text not null, role text not null check(role in ('admin','viewer')));
+    create table if not exists user_devices(user_id integer not null,device text not null,primary key(user_id,device));
     create table if not exists attempts(k text not null, ts integer not null);
     create table if not exists push(endpoint text primary key, user_id integer not null);
     SQL;

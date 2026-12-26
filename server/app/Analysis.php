@@ -39,12 +39,13 @@ final class Analysis
         return $out;
     }
 
-    public static function stats(array $series, int $from, int $to, array $s): array
+    public static function stats(array $series, int $from, int $to, array $s, bool $daily = false): array
     {
         $count = 0; $sum = 0.0; $min = null; $max = null;
         $covered = 0; $running = 0; $observed = 0; $outside = 0; $starts = 0; $ws = 0.0;
         foreach ($series as $i => $p) {
-            if ($p['ts'] >= $from && $p['ts'] <= $to) {
+            // Include the interval up to midnight, but count the sample on its own day.
+            if ($p['ts'] >= $from && $p['ts'] <= $to && (!$daily || date('Y-m-d', $p['ts']) === date('Y-m-d', $from))) {
                 $count++; $sum += $p['t'];
                 $min = $min === null ? $p['t'] : min($min, $p['t']);
                 $max = $max === null ? $p['t'] : max($max, $p['t']);

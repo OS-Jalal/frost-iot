@@ -162,7 +162,7 @@ export function download(
   );
   const link = document.createElement("a");
   link.href = url;
-  link.download = (dev.url ? "" : "demo-") + dev.id + ".csv";
+  link.download = "frost-" + dev.id + ".csv";
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
