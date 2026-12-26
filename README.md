@@ -5,94 +5,37 @@
 
 **English** · [فارسی](README.fa.md)
 
-Frost is a digital twin of a refrigerator. It turns sensor readings into an interactive 3D model, live charts and an energy estimate, and a [Bale](https://bale.ai) messenger bot sends alerts when something goes wrong.
+Temperature monitoring for refrigerators and cold rooms: a 3D digital twin, alerts, Persian Excel reports and per-user device access. React and three.js in front, plain PHP and SQLite behind.
 
-The dashboard is a static site in Persian and English, built with React, TypeScript and three.js. The bot is plain PHP.
+**[▶ Open the live demo](https://os-jalal.github.io/frost-iot/)** (made-up data). Use the buttons at the bottom to sign in:
 
-**[▶ Open the live demo](https://os-jalal.github.io/frost-iot/en.html)** (simulated data)
+| Account | Sees |
+| --- | --- |
+| Administrator | every device; manages users, devices and access |
+| User 1 / User 2 | only their own devices |
 
-![Overview with the 3D model](docs/overview.jpg)
+![3D twin](docs/visual/Cabinet-home.png)
 
-## Run it yourself
+## Run it
 
-You need Node.js 22.18 or newer. With no settings, the app runs on simulated data, so no hardware is required:
+Node.js 22.13+ and PHP 8.1+ with `curl`, `openssl`, `pdo_sqlite` and `gd`:
 
 ```sh
-git clone https://github.com/OS-Jalal/frost-iot.git
-cd frost-iot
 npm ci
-npm run build
-npm run preview
+cp server/config.example.php server/config.php   # fill in; never commit it
+npm run build:web
+php -S 127.0.0.1:8765 -t server/public
+php server/tests/run.php
 ```
 
-Open the address it prints. The page starts in Persian; the **EN** button switches to English.
+On Windows use `./server/dev.ps1 serve` and `./server/dev.ps1 test`.
 
-For development, `npm run dev` serves the Persian page. The English page is translated during the build.
+## Documentation
 
-## Features
+The full guide is in Persian: [PDF](docs/Frost-Guide-fa.pdf). Server installation: [server/README-fa.md](server/README-fa.md).
 
-- **3D twin.** Rotate the fridge, open its doors, show its parts, or switch to a thermal view colored by the cabin temperature.
-- **Compressor estimate.** There is no sensor on the compressor. Frost infers when it runs from how the temperature rises and falls, then fits a sawtooth curve to find the cycle length.
-- **Energy.** Read an active-power or energy-counter channel, or estimate usage from the compressor's running and idle power.
-- **Honest about gaps.** Readings more than 3 minutes apart are never joined, and missing time is shown as missing instead of zero. Data older than 5 minutes is not presented as live.
-- **Reports.** Hourly tables, events, CSV export and a printable report.
+The earlier static version is kept under the `v1.0` tag.
 
-![Dashboard](docs/dashboard.jpg)
+## License
 
-## Connect a device
-
-Create `.env.local`, then build again:
-
-```ini
-VITE_DEVICE_ID=1
-VITE_LATEST_URL=https://example.com/latest.php?id={id}
-VITE_HISTORY_URL=https://example.com/history.php?id={id}&rows=50&in={input}
-```
-
-These values end up in the public JavaScript, so do not put a secret in them. The browser calls the API directly, so the API must allow your site through CORS.
-
-**Latest reading.** Times are Tehran local time, and temperatures are in hundredths of a degree:
-
-```json
-{"clientID": "1", "time_date": "2026-12-20 14:42:59", "inputA": "2300", "inputC": "450", "delay": 10}
-```
-
-**History.** One request per column (`TiME_DATE`, `inputC`, …). Each string is one block, and its values line up with the times in the same block:
-
-```json
-{"TiME_DATE": ["H:2026-12-20 14:38:00,14:40:00"]}
-{"inputC": ["400,430"]}
-```
-
-`inputC` is the cabin temperature by default. You can change the channel and scale in the app's settings.
-
-## The bot
-
-The bot checks the device every 5 minutes and reports temperature, sensor, device and API problems, with a reminder every 30 minutes for as long as they last. Every 20 minutes it sends a summary and a chart.
-
-Commands: `/status` · `/live` · `/report` · `/graph` · `/health` · `/range` · `/start` · `/stop`
-
-To install it you need PHP 8.1 or newer with `curl` and `gd`, cron, and an HTTPS site:
-
-1. Upload `bot/private/` **outside** your web root and name it `frost-private`, for example `/home/USER/frost-private`.
-2. Upload `bot/public/frost-hook.php` to your site. It looks for `frost-private` in its parent folders.
-3. In `frost-private`, copy `config.example.php` to `config.php` and fill it in.
-4. Register the webhook: `php /home/USER/frost-private/install.php`
-5. Add a cron job: `*/5 * * * * php /home/USER/frost-private/cron.php`
-
-Anyone who can message the bot can read the device's data and subscribe to alerts.
-
-## Tests
-
-```sh
-npm test
-php tests/bot.php
-```
-
-CI also builds the dashboard and tests the bot's chart. The bot tests replace the network, so they need no token.
-
-## Credits
-
-The interface uses the [Vazirmatn](https://github.com/rastikerdar/vazirmatn) font under the [SIL Open Font License](public/Vazirmatn-LICENSE.txt). Frost is released under the [Apache License 2.0](LICENSE).
-
-For a smaller, dependency-free take on the same idea, see [FridgeGuard](https://github.com/OS-Jalal/fridgeguard).
+[Apache License 2.0](LICENSE). The [Vazirmatn](https://github.com/rastikerdar/vazirmatn) font is under the SIL Open Font License.

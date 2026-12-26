@@ -2,30 +2,27 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, "feat/**"]
   pull_request:
 
 permissions:
   contents: read
 
 jobs:
-  dashboard:
+  web:
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        node: ["22", "24"]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v6
         with:
-          node-version: ${{ matrix.node }}
+          node-version: "24"
           cache: npm
       - run: npm ci
-      - run: npm run typecheck
-      - run: npm test
-      - run: npm run build
+      - run: npx tsc --noEmit
+      - run: npm run build:web
+      - run: node demo/build.mjs
 
-  bot:
+  server:
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -35,7 +32,7 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php }}
-          extensions: curl, gd
+          extensions: curl, openssl, pdo_sqlite, gd
           coverage: none
-      - run: find bot tests -name '*.php' -print0 | xargs -0 -n1 php -l
-      - run: php tests/bot.php
+      - run: find server demo -name '*.php' -print0 | xargs -0 -n1 php -l
+      - run: php server/tests/run.php

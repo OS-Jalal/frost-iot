@@ -1,0 +1,2 @@
+{ "name": "فراست | پایش یخچال", "short_name": "فراست", "lang": "fa", "dir": "rtl", "start_url": "./", "display": "standalone",
+  "background_color": "#0e2233", "theme_color": "#0e2233", "icons": [{ "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml" }] }
