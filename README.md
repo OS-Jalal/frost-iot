@@ -1,20 +1,41 @@
-# فراست | یخچال ۱۱۱۲
+# ❄️ Frost IoT
 
-برنامه فارسی پایش فقط‌خواندنی یک یخچال. برای توسعه از Node.js 24 یا جدیدتر، npm ci و npm run dev استفاده کنید. دستورهای node tests/guard.mjs و npx tsc --noEmit برای آزمون‌ها هستند.
+[![CI](https://github.com/OS-Jalal/frost-iot/actions/workflows/ci.yml/badge.svg)](https://github.com/OS-Jalal/frost-iot/actions/workflows/ci.yml)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
-## مسیر داده
+**English** · [فارسی](README.fa.md)
 
-- /api/fridge آخرین رکورد را از https://hivaindbackup.ir/wil/loglastjson81.php?id=1112 می‌خواند. شناسه و تاریخ کنترل می‌شوند. IP و سایر مشخصات ارتباطی به مرورگر فرستاده نمی‌شوند.
-- /api/fridge?view=history ستون‌های TiME_DATE و inputC و inputD و inputE و در صورت تنظیم، کانال برق را از arrayjsonv4.php روی همان میزبان و جدول test81mini برای شناسه 1112 دریافت می‌کند. مقدار row برای پوشش ۴۸ ساعت به ۵۰ بلوک تغییر کرده است. زمان‌های هر بلوک به وقت تهران هستند. ستون‌هایی با تعداد ناسازگار حذف می‌شوند.
-- در صفحه باز و فعال، خوانش به طور پیش‌فرض هر ۱۰ ثانیه و آرشیو حدود هر دو دقیقه تازه می‌شود. در پس‌زمینه پایش دائمی یا اعلان پیامکی وجود ندارد. تأخیر بیش از ۵ دقیقه یا خطای خوانش مانع نمایش زنده می‌شود. بازپخش فقط سابقه است.
-- پیش‌فرض دما inputC تقسیم بر ۱۰۰ بر اساس الگوی آرشیو انتخاب شده و نیاز به تأیید کاربر دارد. ضریب دما و کانال را در تنظیمات تغییر دهید. کانال دوم تنها با فرض تقسیم بر ۱۰۰ برای مقایسه است. رطوبت اختیاری از E تقسیم بر ۱۰۰ است و تا تأیید غیرفعال است. حالت حرارتی بر اساس دمای یک حسگر و حدود مجاز است. فرمان سخت‌افزاری ارسال نمی‌شود.
-- داده‌ها و محاسبات از سایت‌های واسطه دریافت نمی‌شوند. نمودار کمپرسور، نقاط اوج، مدل دندان‌اره‌ای و چرخه‌ها تقریب محلی بر مبنای تغییر دما هستند. سرور تاریخچهٔ اجراهای سامانه‌های دیگر را دریافت نمی‌کند.
+Temperature monitoring for refrigerators and cold rooms: a 3D digital twin, alerts, Persian Excel reports and per-user device access. React and three.js in front, plain PHP and SQLite behind.
 
-## انرژی
+**[▶ Open the live demo](https://os-jalal.github.io/frost-iot/)** (made-up data). Use the buttons at the bottom to sign in:
 
-در تنظیمات، قبل از انتخاب کانال کنتور، واحد و مقیاس را با تنظیمات ماژول بررسی کنید. بدون مشخصات توان، فقط زمان تقریبی کار نمایش داده می‌شود. همه تنظیمات مختص همان مرورگرند.
+| Account | Sees |
+| --- | --- |
+| Administrator | every device; manages users, devices and access |
+| User 1 / User 2 | only their own devices |
 
-- توان اکتیو، مقدار خام تقسیم بر تعداد واحد خام در یک وات. انتگرال ذوزنقه‌ای در زمان واقعی بین نمونه‌ها و به تفکیک ساعت محاسبه می‌شود.
-- شمارنده تجمعی، مقدار خام تقسیم بر واحد خام در هر کیلووات‌ساعت. اختلاف‌های منفی و ریست حذف شده و انرژی به تناسب طول هم‌پوشانی هر بازه تقسیم می‌شود. توان این حالت میانگین فاصله دو ثبت است.
-- تخمین، از مدت افت دما و توان کار و استراحت بر حسب وات استفاده می‌کند. تأخیر دمایی می‌تواند سبب خطای تخمین شود.
-- فاصله بیش از ۱۸۰ ثانیه، نبود عدد معتبر یا زمان بعد از آخرین ثبت به عنوان مصرف صفر در نظر گرفته نمی‌شود. گزارش صرفاً جمع قسمت‌های با پوشش معتبر است. تغییر ضریب، همه‌ی بازه‌های قابل مشاهده را با همان فرض دوباره محاسبه می‌کند.
+![3D twin](docs/visual/Cabinet-home.png)
+
+## Run it
+
+Node.js 22.13+ and PHP 8.1+ with `curl`, `openssl`, `pdo_sqlite` and `gd`:
+
+```sh
+npm ci
+cp server/config.example.php server/config.php   # fill in; never commit it
+npm run build:web
+php -S 127.0.0.1:8765 -t server/public
+php server/tests/run.php
+```
+
+On Windows use `./server/dev.ps1 serve` and `./server/dev.ps1 test`.
+
+## Documentation
+
+The full guide is in Persian: [PDF](docs/Frost-Guide-fa.pdf). Server installation: [server/README-fa.md](server/README-fa.md).
+
+The earlier static version is kept under the `v1.0` tag.
+
+## License
+
+[Apache License 2.0](LICENSE). The [Vazirmatn](https://github.com/rastikerdar/vazirmatn) font is under the SIL Open Font License.

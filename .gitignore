@@ -63,3 +63,5 @@ server/public/sw.js
 
 server/public/liquid/
 server/public/wire/
+
+/dist-demo/
