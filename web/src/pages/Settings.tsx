@@ -2,6 +2,7 @@ import { useState } from "react";
 import { request, useApi, ApiError, type DeviceInfo, type Settings as Values, type User } from "../api";
 import { DeviceList } from "../DeviceList";
 import { Notifications } from "../Notifications";
+import { PasswordForm } from "../PasswordForm";
 import { useText } from "../text";
 import { matches } from "../DevicePicker";
 
@@ -101,7 +102,7 @@ function Users({devices}:{devices:DeviceInfo[]}) {
 }
 
 export default function Settings({ user, devices, devicesChanged }: { user: User; devices: DeviceInfo[]; devicesChanged: () => void }) {
-  if(user.role!=="admin") return <Notifications />;
+  if(user.role!=="admin") return <div className="narrowPanel"><Notifications /><PasswordForm /></div>;
   return <AdminSettings user={user} devices={devices} devicesChanged={devicesChanged}/>;
 }
 function AdminSettings({ user, devices, devicesChanged }: { user: User; devices: DeviceInfo[]; devicesChanged: () => void }) {
@@ -116,7 +117,7 @@ function AdminSettings({ user, devices, devicesChanged }: { user: User; devices:
     <>
       {!admin && <p className="banner">{t("viewerOnly")}</p>}
       <div className="groupTabs">
-      {(["general","notifications","users","devices","system"] as const).map(k=>
+      {(["general","notifications","users","devices","system","account"] as const).map(k=>
         (!admin&&(k==="users"||k==="devices"))?null:<button key={k} aria-pressed={tab===k} onClick={()=>choose(k)}>{t(k)}</button>)}
       </div>
       <div className={tab==="general"?"columns":"narrowPanel"}>
@@ -128,6 +129,7 @@ function AdminSettings({ user, devices, devicesChanged }: { user: User; devices:
         {tab==="notifications"&&<Notifications />}
         {tab==="devices"&&admin && <DeviceList devices={devices} changed={devicesChanged} />}
         {tab==="users"&&admin && <Users devices={devices} />}
+        {tab==="account"&&<PasswordForm />}
         {tab==="system"&&<section className="panel">
           <h2>{t("system")}</h2>
           {health && (

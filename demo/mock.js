@@ -118,6 +118,7 @@
     if (needsAdmin && !admin) return fail(403, "admin_only");
 
     if (route === "me") return ok({ user: me });
+    if (route === "password") return ok({ allowed: false });
     if (route === "push") return fail(400, "endpoint");
     if (route === "inventory") return ok({ ids: [] });
     if (route === "users") {

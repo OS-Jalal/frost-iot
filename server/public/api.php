@@ -109,6 +109,11 @@ try {
         if (!$hash) reply(401,['error'=>'login_required']);
         $_SESSION = ['uid'=>$uid,'started'=>time(),'seen'=>time(),'binding'=>hash('sha256',$hash)];
     }
+    // The session is bound to the password hash: this one is bound again, every other one ends.
+    if ($method === 'POST' && $route === 'password' && $result['status'] === 200) {
+        session_regenerate_id(true);
+        $_SESSION['binding'] = hash('sha256', (string) $db->value('select password from users where id = ?', [$user['id']]));
+    }
     if (isset($result['body']['file'])) {
         header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
         header('Content-Disposition: attachment; filename="' . ($result['body']['filename'] ?? 'frost-' . date('Y-m-d')) . '.xlsx"');
