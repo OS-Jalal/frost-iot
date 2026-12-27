@@ -53,13 +53,22 @@ final class Push
     }
 
     /** @param callable(string,list<string>):int|null $post returns the HTTP status */
-    public static function notify(Db $db, array $config, int $now, ?callable $post = null): void
+    public static function notify(Db $db, array $config, int $now, ?callable $post = null, ?array $devices = null): void
     {
         // Only accounts that can still see a device are woken: a viewer without access, or one whose
         // account no longer exists, gets nothing. The push itself carries no content.
         $subscriptions = $db->all("select p.endpoint from push p join users u on u.id = p.user_id
             where u.role = 'admin' or exists (select 1 from user_devices d where d.user_id = u.id)
             order by random()");
+        // Only the accounts of the devices that changed are woken; administrators always.
+        if ($devices !== null) {
+            $concerned = array_column($db->all("select id from users where role = 'admin'"), 'id');
+            foreach ($db->all('select user_id, device from user_devices') as $row) {
+                if (in_array($row['device'], $devices, true)) $concerned[] = $row['user_id'];
+            }
+            $subscriptions = array_values(array_filter($db->all('select endpoint, user_id from push order by random()'),
+                fn ($p) => in_array($p['user_id'], $concerned)));
+        }
         $deadline = microtime(true) + 20;
         if (!$subscriptions) return;
         $post ??= self::post(...);

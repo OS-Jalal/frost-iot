@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="fa" dir="rtl"><head><meta charset="utf-8"><title>راهنمای نصب فراست</title><link rel="stylesheet" href="doc.css"></head><body>
+<div class="cover">
+<div class="brand"><img src="../../web/public/favicon.svg" alt=""><div>فراست<small>FROST IoT</small></div></div>
+<h1>راهنمای نصب<br>و راه‌اندازی</h1><p>استقرار سامانهٔ فراست روی هاست اشتراکی با cPanel</p><img class="shot" src="../visual/Cabinet-login.png" alt=""><div class="band"><svg viewBox="0 0 600 90" preserveAspectRatio="none">
+<rect x="0" y="26" width="600" height="40" fill="#1f9d78" opacity=".16"/>
+<path d="M0 26H600M0 66H600" stroke="#37c79e" stroke-width=".8" stroke-dasharray="4 5" fill="none"/>
+<path d="M0 52C20 52 26 36 46 36S72 58 92 58s28-22 48-22 26 20 46 20 28-19 48-19 24 17 44 17 26-24 44-32 24 40 46 40 30-18 50-18 26 16 46 16 28-20 48-20 30 19 50 19 26-13 46-13" fill="none" stroke="#63d0ff" stroke-width="2"/>
+</svg></div>
+<footer><span>راهنمای استقرار</span><span>نسخهٔ ۲ · دی ۱۴۰۵</span></footer>
+</div>
+
+<h2><b>۱</b>پیش‌نیازها</h2>
+<table><tr><th>مورد</th><th>مقدار لازم</th></tr><tr><td>PHP</td><td>نسخهٔ ۸.۱ یا بالاتر</td></tr><tr><td>افزونه‌ها</td><td><span class="ltr">curl, openssl, pdo_sqlite, gd</span></td></tr><tr><td>حافظه</td><td><span class="ltr">memory_limit</span> دست‌کم <span class="ltr">256M</span></td></tr><tr><td>وب‌سرور</td><td>Apache یا LiteSpeed با پشتیبانی از <span class="ltr">.htaccess</span> و گواهی HTTPS</td></tr><tr><td>زمان‌بند</td><td>Cron با اجرای هر دقیقه</td></tr><tr><td>فضای دیسک</td><td>متناسب با تعداد دستگاه؛ برای هر صد دستگاه حدود ۲ مگابایت در روز</td></tr><tr><td>از هیوا</td><td>توکن دسترسی به API</td></tr></table>
+
+<h2><b>۲</b>ساختار بسته</h2>
+<pre>dt/
+  index.html, api.php, assets/, liquid/     web files
+  frost-v2-private/
+    config.php        settings
+    app/  bin/        server code and cron job
+    data/             database
+    docs/             documentation</pre>
+<p>پوشهٔ <span class="ltr">frost-v2-private</span> نباید از وب قابل دسترسی باشد. نام <span class="ltr">dt</span> دلخواه است.</p>
+
+<div class="page"></div>
+<h2><b>۳</b>مراحل نصب</h2>
+<div class="step"><b>۱</b><div><h3>پشتیبان‌گیری</h3><p>از پوشهٔ <span class="ltr">public_html</span> و داده‌های فعلی هاست نسخهٔ پشتیبان بگیرید.</p></div></div>
+<div class="step"><b>۲</b><div><h3>انتقال فایل‌ها</h3><p>در File Manager فایل زیپ بسته را در <span class="ltr">public_html</span> آپلود و Extract کنید. سپس خود فایل زیپ را از آن پوشه حذف کنید.</p></div></div>
+<div class="step"><b>۳</b><div><h3>تنظیم PHP</h3><p>در Select PHP Version نسخه و افزونه‌های بخش پیش‌نیازها را فعال کنید.</p></div></div>
+<div class="step"><b>۴</b><div><h3>تنظیمات برنامه</h3><p>فایل <span class="ltr">dt/frost-v2-private/config.php</span> را ویرایش کنید:</p><table><tr><th>کلید</th><th>مقدار</th></tr><tr><td><span class="ltr">hiva_jwt</span></td><td>توکن API هیوا</td></tr><tr><td><span class="ltr">site_url</span></td><td>نشانی کامل برنامه، مانند <span class="ltr">https://DOMAIN/dt/</span></td></tr><tr><td><span class="ltr">setup_key</span></td><td>کلید راه‌اندازی؛ رشته‌ای تصادفی با دست‌کم ۱۶ نویسه</td></tr><tr><td><span class="ltr">device_id</span></td><td>شمارهٔ دستگاه پیش‌فرض</td></tr><tr><td><span class="ltr">hiva_usr</span></td><td>اختیاری؛ برای پیشنهاد دستگاه به مدیر</td></tr><tr><td><span class="ltr">bale_token</span></td><td>اختیاری؛ توکن ربات بله</td></tr></table></div></div>
+<div class="step"><b>۵</b><div><h3>کنترل حفاظت پوشهٔ خصوصی</h3><p>نشانی زیر باید خطای <b>403</b> بدهد. اگر متن آن نمایش داده شد، نصب را ادامه ندهید و پوشهٔ خصوصی را به بیرون از <span class="ltr">public_html</span> ببرید.</p><pre>https://DOMAIN/dt/frost-v2-private/config.example.txt</pre></div></div>
+<div class="step"><b>۶</b><div><h3>ساخت مدیر کل</h3><p>نشانی برنامه را باز کنید، «راه‌اندازی اولین مدیر» را بزنید، <span class="ltr">setup_key</span> را وارد کنید و نام کاربری و رمزی قوی بسازید. این کار را بلافاصله پس از نصب انجام دهید.</p></div></div>
+<div class="step"><b>۷</b><div><h3>زمان‌بند</h3><p>در Cron Jobs اجرای هر دقیقه را اضافه کنید (<span class="ltr">USER</span> نام کاربری هاست است):</p><pre>* * * * * php /home/USER/public_html/dt/frost-v2-private/bin/cron.php</pre></div></div>
+
+<h2><b>۴</b>کنترل پس از نصب</h2>
+<ul class="check">
+<li>صفحهٔ ورود از طریق HTTPS باز می‌شود.</li>
+<li>فایل‌های پوشهٔ خصوصی خطای 403 می‌دهند.</li>
+<li>مدیر کل وارد می‌شود و دمای دستگاه پیش‌فرض نمایش داده می‌شود.</li>
+<li>یک مشتری با حساب هیوا وارد می‌شود و فقط دستگاه‌های خودش را می‌بیند.</li>
+<li>پس از چند دقیقه، «وضعیت سامانه» اجرای موفق زمان‌بند را نشان می‌دهد.</li>
+<li>فایل اکسل دانلود و باز می‌شود.</li>
+</ul>
+
+<h2><b>۵</b>به‌روزرسانی و نگهداری</h2>
+<ul>
+<li>در به‌روزرسانی، <span class="ltr">config.php</span> و پوشهٔ <span class="ltr">data</span> را جایگزین نکنید.</li>
+<li>از پوشهٔ <span class="ltr">data</span> به‌طور منظم پشتیبان بگیرید.</li>
+<li>برای اعلان روی آیفون، کاربر ابتدا سایت را به صفحهٔ اصلی گوشی اضافه می‌کند.</li>
+</ul>
+
+</body></html>

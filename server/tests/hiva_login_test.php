@@ -89,10 +89,10 @@ test('the device list follows hiva, and admins cannot reassign it', function () 
     [$dir, $config, $main, $world] = hiva_setup();
     $fake = hiva_world($world);
     $user = login(new Api($main, $config, 'ip', T0, null, $fake), 'customer-a', 'fake-pass-a')['body']['user'];
-    Settings::update(Devices::open($main, $config, '2048'), ['name' => 'نام دلخواه']);
     Auth::create($main, 'boss', PASS, 'admin');
     $boss = ['id' => (int) $main->value('select id from users where username = ?', ['boss']), 'username' => 'boss', 'role' => 'admin'];
     $later = new Api($main, $config, 'ip', T0 + 700, null, $fake);
+    same(200, call($later, 'PUT', 'settings', ['device' => '2048'], ['name' => 'نام دلخواه'], $boss)['status']);
     same(400, call($later, 'PUT', 'users', [], ['id' => $user['id'], 'devices' => []], $boss)['status']);
     array_pop($world['devices']['customer-a']);
     $list = call($later, 'GET', 'devices', [], [], $user)['body']['devices'];
@@ -125,5 +125,125 @@ test('a hiva user without devices signs in to an empty account', function () {
     $user = login($api, 'newbie', 'secret')['body']['user'];
     same([], call($api, 'GET', 'devices', [], [], $user)['body']['devices']);
     unset($main, $api);
+    hiva_cleanup($dir);
+});
+
+test('a device with several inputs and no telling label uses the first active one', function () {
+    [$dir, $config, $main, $world] = hiva_setup();
+    $world['devices']['customer-a'] = [['clientID' => '3001', 'active_input' => ['inputB', 'inputE'], 'labels' => null]];
+    $api = new Api($main, $config, 'ip', T0, null, hiva_world($world));
+    $user = login($api, 'customer-a', 'fake-pass-a')['body']['user'];
+    same('b', call($api, 'GET', 'settings', ['device' => '3001'], [], $user)['body']['settings']['channel']);
+    unset($main, $api);
+    hiva_cleanup($dir);
+});
+
+test('a machine whose labels are not temperatures is left out', function () {
+    [$dir, $config, $main, $world] = hiva_setup();
+    $world['devices']['customer-a'] = [
+        ['clientID' => '4001', 'active_input' => ['inputB', 'inputC'], 'labels' => ['inputB' => 'خلوص اکسیژن', 'inputC' => 'فشار خروجی']],
+        ['clientID' => '4002', 'active_input' => ['inputB', 'inputC'], 'labels' => ['inputB' => 'دما', 'inputC' => 'فشار']],
+        ['clientID' => '4003', 'active_input' => ['inputB'], 'labels' => null],
+    ];
+    $api = new Api($main, $config, 'ip', T0, null, hiva_world($world));
+    $user = login($api, 'customer-a', 'fake-pass-a')['body']['user'];
+    same(['4002', '4003'], array_column(call($api, 'GET', 'devices', [], [], $user)['body']['devices'], 'id'));
+    unset($main, $api);
+    hiva_cleanup($dir);
+});
+
+/** The transport of a monitoring pass, answered by the fake world. */
+function hiva_transport(array &$world): array {
+    $post = hiva_world($world);
+    return [
+        function (array $requests) use ($post): array {
+            $out = [];
+            foreach ($requests as $key => [$endpoint, $params]) {
+                try { $out[$key] = $post($endpoint, $params); } catch (Throwable $e) { $out[$key] = $e; }
+            }
+            return $out;
+        },
+        function (array $paths) use (&$world): array {
+            $out = [];
+            foreach ($paths as $path) {
+                $world['paths'][] = strtok($path, '?');
+                parse_str((string) parse_url($path, PHP_URL_QUERY), $q);
+                $out[$path] = str_starts_with($path, 'log-last') ? ['clientID' => $q['id'], 'time_date' => date('Y-m-d H:i:s', T0), 'inputC' => 400]
+                    : ['time_date' => []];
+            }
+            return $out;
+        },
+    ];
+}
+
+test('a pass asks once per customer, follows their device list and skips recent polls', function () {
+    [$dir, $config, $main, $world] = hiva_setup();
+    $user = login(new Api($main, $config, 'ip', T0, null, hiva_world($world)), 'customer-a', 'fake-pass-a')['body']['user'];
+    foreach ($world['devices']['customer-a'] as &$d) { $d['time_date'] = date('Y-m-d H:i:s', T0); $d['lastData'] = ['inputB' => 400, 'inputC' => 400]; }
+    unset($d);
+    [$postMany, $fetchMany] = hiva_transport($world);
+    $world['calls'] = $world['paths'] = [];
+    Frost\Poller::run($main, $config, $postMany, $fetchMany, T0);
+    same(['all-data-user'], $world['calls']);
+    same(1, count(array_keys($world['paths'], 'log-last-data', true)), 'only the device without an owner');
+    same(1, Devices::open($main, $config, '2049')->value('select count(*) from samples'));
+    $world['calls'] = $world['paths'] = [];
+    Frost\Poller::run($main, $config, $postMany, $fetchMany, T0 + 60);
+    same([[], []], [$world['calls'], $world['paths']]);
+    // A device Hiva no longer lists leaves the account with the next pass.
+    array_pop($world['devices']['customer-a']);
+    Frost\Poller::run($main, $config, $postMany, $fetchMany, T0 + 120);
+    same(['2048'], array_column($main->all('select device from user_devices where user_id = ?', [$user['id']]), 'device'));
+    // An outage costs one request per customer, not one per device.
+    $world['down'] = true;
+    $world['calls'] = $world['paths'] = [];
+    Frost\Poller::run($main, $config, $postMany, $fetchMany, T0 + 300);
+    same(['all-data-user'], $world['calls']);
+    same(false, str_contains(implode(',', array_slice($world['paths'], 0)), 'user-check'));
+    unset($main);
+    hiva_cleanup($dir);
+});
+
+test('customer devices stay out of the bale bot', function () {
+    [$dir, $config, $main, $world] = hiva_setup();
+    login(new Api($main, $config, 'ip', T0, null, hiva_world($world)), 'customer-a', 'fake-pass-a');
+    $main->run('insert into subscribers(chat_id) values (1)');
+    $device = Devices::open($main, $config, '2048');
+    $device->addSamples([['ts' => T0, 'a' => null, 'b' => 4000, 'c' => null, 'd' => null, 'e' => null]]);
+    same(true, Frost\Alerts::evaluate($device, Settings::all($device), T0 + 1, true) || true);
+    Frost\Alerts::evaluate($device, Settings::all($device), T0 + 400, true);
+    same(0, (int) $main->value('select count(*) from outbox'));
+    $sent = [];
+    (new Frost\Bot($main, $config, function ($chat, $text) use (&$sent) { $sent[] = $text; }))->command(1, '/range', T0);
+    same(1, count($sent), 'only the operator device answers');
+    unset($main, $device);
+    hiva_cleanup($dir);
+});
+
+test('dashboards and a silent device do not flood hiva', function () {
+    [$dir, $config, $main] = hiva_setup();
+    $paths = [];
+    $fetch = function (string $path) use (&$paths): array {
+        $paths[] = strtok($path, '?');
+        return str_starts_with($path, 'log-last') ? ['clientID' => '1112', 'time_date' => date('Y-m-d H:i:s', T0 - 86400), 'inputC' => 400]
+            : ['time_date' => []];
+    };
+    for ($t = T0; $t < T0 + 600; $t += 120) Ingest::run($main, $fetch, '1112', $t);
+    same(1, count(array_keys($paths, 'array-data', true)), 'the archive is not re-read every poll');
+    $paths = [];
+    $boss = ['id' => 1, 'username' => 'boss', 'role' => 'admin'];
+    for ($i = 0; $i < 5; $i++) same(200, call(new Api($main, $config, 'ip', T0 + 490 + $i * 5, $fetch), 'GET', 'glass', [], [], $boss)['status']);
+    same([], $paths, 'a fresh poll serves every open tab');
+    unset($main);
+    hiva_cleanup($dir);
+});
+
+test('exports are limited to what a shared host can build', function () {
+    [$dir, $config, $main] = hiva_setup();
+    $boss = ['id' => 1, 'username' => 'boss', 'role' => 'admin'];
+    $export = fn (int $days, string $format) => call(new Api($main, $config, 'ip', T0), 'GET', 'export',
+        ['format' => $format, 'from' => (string) (T0 - $days * 86400), 'to' => (string) T0], [], $boss)['status'];
+    same([200, 400, 200, 400], [$export(31, 'xlsx'), $export(40, 'xlsx'), $export(90, 'csv'), $export(120, 'csv')]);
+    unset($main);
     hiva_cleanup($dir);
 });

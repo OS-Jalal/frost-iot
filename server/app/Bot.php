@@ -55,6 +55,7 @@ final class Bot
         foreach (Devices::ids($this->db, $this->config) as $id) {
             $db = Devices::open($this->db, $this->config, $id);
             $s = Settings::all($db);
+            if (!$s['bale']) continue;
             $name = $s['name'] . "\n";
             match ($cmd) {
                 'status', 'live' => $this->reply($chat, $name . self::status($db, $s, $now)),
@@ -95,7 +96,7 @@ final class Bot
     {
         $s = Settings::all($db);
         $slot = intdiv($now, 300) * 300;
-        if (!$s['periodic_report'] || !in_array(date('i', $slot), ['10', '30', '50'], true)) return;
+        if (!$s['bale'] || !$s['periodic_report'] || !in_array(date('i', $slot), ['10', '30', '50'], true)) return;
         $db->tx(function () use ($db, $s, $slot, $now, $device) {
             if ($db->get('report_slot', 0) === $slot) return;
             $db->put('report_slot', $slot);

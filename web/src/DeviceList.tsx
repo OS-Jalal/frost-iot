@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
 import { request, ApiError, type DeviceInfo } from "./api";
 import { useText } from "./text";
+import { matches } from "./DevicePicker";
 
 export function DeviceList({ devices, changed }: { devices: DeviceInfo[]; changed: () => void }) {
-  const { t, error } = useText();
+  const { t, error, lang } = useText();
+  const [query, search] = useState("");
   const [problem, warn] = useState(""), [busy, spin] = useState(false);
   const [inventory, setInventory] = useState<string[]>([]);
   useEffect(()=>{request<{ids:string[]}>("GET","inventory").then(r=>setInventory(r.ids),()=>{});},[]);
@@ -16,10 +18,12 @@ export function DeviceList({ devices, changed }: { devices: DeviceInfo[]; change
   return (
     <section className="panel form">
       <h2>{t("devices")}</h2>
+      {devices.length > 12 && <input type="search" value={query} onChange={(e) => search(e.target.value)}
+        placeholder={(lang === "fa" ? "جست‌وجو در " : "Search ") + devices.length + (lang === "fa" ? " دستگاه" : " devices")} />}
       <ul className="users">
-        {devices.map((d, i) => (
+        {devices.filter((d) => matches(d, query)).slice(0, 50).map((d) => (
           <li key={d.id}><bdi>{d.name}</bdi><span className="muted">{d.id}</span>
-            {i > 0 && <button disabled={busy} onClick={() => run(() => request("DELETE", "devices", { id: d.id }))}>{t("remove")}</button>}</li>
+            {d.id !== devices[0].id && <button disabled={busy} onClick={() => run(() => request("DELETE", "devices", { id: d.id }))}>{t("remove")}</button>}</li>
         ))}
       </ul>
       <form onSubmit={async (e) => {

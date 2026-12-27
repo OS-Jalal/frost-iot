@@ -8,7 +8,7 @@ namespace Frost;
  */
 final class Devices
 {
-    private const LIMIT = 500;
+    private const LIMIT = 2000;
 
     /** @return list<string> */
     public static function ids(Db $main, array $config): array
@@ -35,6 +35,29 @@ final class Devices
         $main->put('devices', [...$main->get('devices', []), $id]);
         $db = self::open($main, $config, $id);
         if ($db->get('settings') === null) Settings::update($db, ['name' => "دستگاه $id", 'place' => "Hiva · $id"]);
+        self::remember($main, $id, Settings::all($db)['name']);
+    }
+
+    /**
+     * Display names, cached so a list of hundreds of devices does not open hundreds of databases.
+     * @param list<string> $ids
+     * @return array<string,string>
+     */
+    public static function names(Db $main, array $config, array $ids): array
+    {
+        $names = $main->get('device_names', []);
+        $missing = array_filter($ids, fn ($id) => !isset($names[$id]));
+        foreach ($missing as $id) $names[$id] = Settings::all(self::open($main, $config, (string) $id))['name'];
+        if ($missing) $main->put('device_names', $names);
+        return $names;
+    }
+
+    public static function remember(Db $main, string $id, string $name): void
+    {
+        $names = $main->get('device_names', []);
+        if (($names[$id] ?? null) === $name) return;
+        $names[$id] = $name;
+        $main->put('device_names', $names);
     }
 
     /** Adds a device that Hiva itself listed for a customer. Existing settings are left alone. */
@@ -50,6 +73,7 @@ final class Devices
         if ($added) {
             $db = self::open($main, $config, $id);
             if ($db->get('settings') === null) Settings::update($db, $settings);
+            self::remember($main, $id, Settings::all($db)['name']);
         }
         return $added;
     }

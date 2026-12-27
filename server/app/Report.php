@@ -6,6 +6,10 @@ namespace Frost;
 final class Report
 {
     private const DAY = 86400;
+    /** Silence longer than this is reported; devices store a reading every two minutes. */
+    private const SILENCE = 900;
+    /** Rows of the combined lists, so a month of hundreds of devices still fits in memory. */
+    private const LIST_LIMIT = 20000;
 
     /** @return array{0:int,1:int,2:int} Jalali year, month, day of a Gregorian date */
     public static function jalali(int $gy, int $gm, int $gd): array
@@ -63,6 +67,109 @@ final class Report
     private const FIGURES = ['کمینه °C', 'میانگین °C', 'بیشینه °C', 'حد پایین', 'حد بالا', 'خارج از محدوده (دقیقه)',
         'کارکرد کمپرسور ٪ (تخمین)', 'برق kWh (تخمین)', 'پوشش داده ٪', 'تعداد قرائت'];
 
+    /**
+     * Continuous stretches above or below the limits, and stretches without any reading.
+     * @return array{out:list<array{kind:string,from:int,to:int,worst:float}>,silent:list<array{from:int,to:int}>}
+     */
+    public static function periods(array $series, array $s, int $from, int $to): array
+    {
+        $out = $silent = [];
+        $open = null;
+        $last = $from;
+        foreach ($series as $p) {
+            if ($p['ts'] < $from || $p['ts'] > $to) continue;
+            $gap = $p['ts'] - $last > self::SILENCE;
+            if ($gap) $silent[] = ['from' => $last, 'to' => $p['ts']];
+            $kind = $p['t'] > $s['high'] ? 'high' : ($p['t'] < $s['low'] ? 'low' : null);
+            if ($open && ($gap || $kind !== $open['kind'])) {
+                // After a silence nothing is known, so the stretch ends at its last reading.
+                $open['to'] = $gap ? $last : $p['ts'];
+                $out[] = $open;
+                $open = null;
+            }
+            if ($kind) {
+                $open ??= ['kind' => $kind, 'from' => $p['ts'], 'to' => $p['ts'], 'worst' => $p['t']];
+                $open['to'] = $p['ts'];
+                $open['worst'] = $kind === 'high' ? max($open['worst'], $p['t']) : min($open['worst'], $p['t']);
+            }
+            $last = $p['ts'];
+        }
+        if ($open) $out[] = $open;
+        if ($to - $last > self::SILENCE) $silent[] = ['from' => $last, 'to' => $to];
+        return ['out' => $out, 'silent' => $silent];
+    }
+
+    private const OUT_HEAD = ['نوع', 'شروع', 'پایان', 'مدت (دقیقه)', 'بدترین دما °C'];
+    private const SILENT_HEAD = ['از', 'تا', 'مدت (دقیقه)'];
+
+    private static function outRow(array $p): array
+    {
+        $high = $p['kind'] === 'high';
+        return [[$high ? 'بالاتر از حد' : 'پایین‌تر از حد', 'text'], [self::stamp($p['from']), 'text'], [self::stamp($p['to']), 'text'],
+            [intdiv($p['to'] - $p['from'], 60), 'int'], [round($p['worst'], 2), $high ? 'hot' : 'cold']];
+    }
+
+    private static function silentRow(array $p): array
+    {
+        return [[self::stamp($p['from']), 'text'], [self::stamp($p['to']), 'text'], [intdiv($p['to'] - $p['from'], 60), 'int']];
+    }
+
+    private static function minutes(array $periods): int
+    {
+        return intdiv(array_sum(array_map(fn ($p) => $p['to'] - $p['from'], $periods)), 60);
+    }
+
+    /**
+     * One row per device, then every excursion and silence of all of them.
+     * @param iterable<array{id:string,settings:array,series:array,alerts:int,first:?int}> $devices one at a time
+     */
+    public static function overview(iterable $devices, int $from, int $to, int $now): string
+    {
+        $table = [self::header(['دستگاه', 'شماره', 'وضعیت آخرین قرائت', 'آخرین دما °C', 'زمان آخرین قرائت', 'کمینه °C', 'میانگین °C', 'بیشینه °C',
+            'حد پایین', 'حد بالا', 'خارج از محدوده (دقیقه)', 'دفعات خروج',
+             'بدون داده (دقیقه)', 'پوشش داده ٪', 'تعداد هشدار', 'داده از'])];
+        $out = [self::header(['دستگاه', 'شماره', ...self::OUT_HEAD])];
+        $silent = [self::header(['دستگاه', 'شماره', ...self::SILENT_HEAD])];
+        $cut = false;
+        foreach ($devices as ['id' => $id, 'settings' => $s, 'series' => $series, 'alerts' => $alerts, 'first' => $first]) {
+            // Before the first reading ever stored there is nothing to call missing.
+            $since = max($from, min($to, $first ?? $from));
+            $st = Analysis::stats($series, $from, $to, $s);
+            $periods = self::periods($series, $s, $since, $to);
+            $latest = null;
+            foreach ($series as $p) if ($p['ts'] >= $from && $p['ts'] <= $to) $latest = $p;
+            $who = [[$s['name'], 'text'], [(string) $id, 'text']];
+            $table[] = [...$who,
+                [$latest === null ? 'بدون داده' : ($latest['t'] > $s['high'] ? 'بالاتر از حد' : ($latest['t'] < $s['low'] ? 'پایین‌تر از حد' : 'در محدوده')), 'text'],
+                self::temp($latest['t'] ?? null, $s), [$latest ? self::stamp($latest['ts']) : '—', 'text'],
+                self::temp($st['min'], $s), self::temp($st['avg'], $s), self::temp($st['max'], $s), [$s['low'], 'num'], [$s['high'], 'num'],
+                self::cell($st['outside'] === null ? null : $st['outside'] / 60, 'pct', 1), [count($periods['out']), 'int'],
+                [self::minutes($periods['silent']), 'int'], self::cell(min(100, $st['observed'] * 100 / max(1, $to - $since)), 'pct', 1),
+                [$alerts, 'int'], [$first === null ? '—' : self::stamp($since), 'text']];
+            foreach ($periods['out'] as $p) {
+                if (count($out) > self::LIST_LIMIT) { $cut = true; break; }
+                $out[] = [...$who, ...self::outRow($p)];
+            }
+            foreach ($periods['silent'] as $p) {
+                if (count($silent) > self::LIST_LIMIT) { $cut = true; break; }
+                $silent[] = [...$who, ...self::silentRow($p)];
+            }
+        }
+        $summary = [
+            [['گزارش جامع دستگاه‌ها · فراست', 'title']],
+            [],
+            [['از', 'label'], [self::stamp($from), 'text']], [['تا', 'label'], [self::stamp($to), 'text']],
+            [['زمان تهیه گزارش', 'label'], [self::stamp($now), 'text']], [['تعداد دستگاه', 'label'], [count($table) - 1, 'int']],
+        ];
+        if ($cut) $summary[] = [['فهرست‌ها بلند بودند و فقط بخشی از آن‌ها آمده است؛ بازه را کوتاه‌تر کنید.', 'note']];
+        return Xlsx::build([
+            'خلاصه' => ['rows' => $summary, 'widths' => [24, 24]],
+            'دستگاه‌ها' => ['rows' => $table, 'header' => 1, 'filter' => true, 'widths' => [30, 10, 20, 13, 18, 11, 12, 11, 10, 10, 22, 12, 18, 13, 12, 18]],
+            'خروج از محدوده' => ['rows' => $out, 'header' => 1, 'filter' => true, 'widths' => [30, 10, 16, 18, 18, 13, 15]],
+            'قطعی داده' => ['rows' => $silent, 'header' => 1, 'filter' => true, 'widths' => [30, 10, 18, 18, 13]],
+        ]);
+    }
+
     /** @param list<array{ts:int,t:float,rh:?float,on:?bool}> $series includes a margin around the range */
     public static function workbook(Db $db, array $series, array $s, int $from, int $to, int $now): string
     {
@@ -96,6 +203,21 @@ final class Report
             return $rows;
         };
         $daily = $table($days, self::DAY, ['تاریخ شمسی'], fn (int $t) => [[self::date($t), 'text']]);
+        // A day without readings keeps its row, so the gap is visible in the table and the chart.
+        if (count($days) > 1) {
+            $byDay = array_combine(array_keys($days), array_slice($daily, 1));
+            $daily = [$daily[0]];
+            for ($day = array_key_first($days); $day <= array_key_last($days); $day = strtotime('+1 day', $day)) {
+                $daily[] = $byDay[$day] ?? [[self::date($day), 'text'], [null, 'num'], [null, 'num'], [null, 'num'],
+                    [$s['low'], 'num'], [$s['high'], 'num'], [null, 'pct'], [null, 'pct'], [null, 'kwh'], [0, 'pct'], [0, 'int']];
+            }
+        }
+        // Before the first reading ever stored there is nothing to call missing.
+        $first = $db->value('select min(ts) from samples');
+        $since = max($from, min($to, (int) ($first ?? $from)));
+        $periods = self::periods($series, $s, $since, $to);
+        $out = [self::header(self::OUT_HEAD), ...array_map(self::outRow(...), $periods['out'])];
+        $silent = [self::header(self::SILENT_HEAD), ...array_map(self::silentRow(...), $periods['silent'])];
         $hourly = $table($hours, 3600, ['زمان'], fn (int $t) => [[self::stamp($t), 'text']]);
 
         $events = [self::header(['نوع هشدار', 'شدت', 'شروع', 'پایان', 'مدت (دقیقه)', 'دمای شروع', 'بدترین دما', 'تأییدکننده', 'زمان تأیید', 'یادداشت'])];
@@ -122,7 +244,7 @@ final class Report
             [['گزارش دمای فراست · ' . $s['name'], 'title']],
             [],
             $line('دستگاه', $s['name']), $line('محل', $s['place']),
-            $line('از', self::stamp($from)), $line('تا', self::stamp($to)), $line('زمان تهیه گزارش', self::stamp($now)),
+            $line('از', self::stamp($from)), $line('تا', self::stamp($to)), $line('داده موجود از', $first === null ? '—' : self::stamp($since)), $line('زمان تهیه گزارش', self::stamp($now)),
             $line('حد پایین مجاز °C', $s['low'], 'num'), $line('حد بالای مجاز °C', $s['high'], 'num'),
             [],
             [['شاخص', 'head'], ['مقدار', 'head']],
@@ -134,8 +256,11 @@ final class Report
             $line('کارکرد کمپرسور ٪ (تخمین)', $st['duty'] === null ? null : round($st['duty'], 1), 'pct'),
             $line('دفعات روشن شدن (تخمین)', $st['covered'] ? $st['starts'] : null, 'int'),
             $line('مصرف برق kWh (تخمین)', $st['kwh'] === null ? null : round($st['kwh'], 3), 'kwh'),
-            $line('پوشش داده در بازه ٪', round(min(100, $st['observed'] * 100 / max(1, $to - $from)), 1), 'pct'),
+            $line('پوشش داده در بازه ٪', round(min(100, $st['observed'] * 100 / max(1, $to - $since)), 1), 'pct'),
             $line('تعداد قرائت', $st['samples'], 'int'),
+            $line('دفعات خروج از محدوده', count($periods['out']), 'int'),
+            $line('طولانی‌ترین خروج (دقیقه)', intdiv(max([0, ...array_map(fn ($p) => $p['to'] - $p['from'], $periods['out'])]), 60), 'int'),
+            $line('مدت بدون داده (دقیقه)', self::minutes($periods['silent']), 'int'),
             $line('تعداد هشدار', count($found), 'int'),
             $line('هشدار باز', $open, 'int'),
             [],
@@ -147,6 +272,8 @@ final class Report
             'خلاصه' => ['rows' => $summary, 'widths' => [34, 28]],
             'روزانه' => ['rows' => $daily, 'header' => 1, 'filter' => true, 'widths' => [14, 11, 13, 11, 10, 10, 22, 24, 17, 13, 12]],
             'ساعتی' => ['rows' => $hourly, 'header' => 1, 'filter' => true, 'widths' => [19, 11, 13, 11, 10, 10, 22, 24, 17, 13, 12]],
+            'خروج از محدوده' => ['rows' => $out, 'header' => 1, 'filter' => true, 'widths' => [16, 18, 18, 13, 15]],
+            'قطعی داده' => ['rows' => $silent, 'header' => 1, 'filter' => true, 'widths' => [18, 18, 13]],
             'هشدارها' => ['rows' => $events, 'header' => 1, 'filter' => true, 'widths' => [28, 10, 18, 18, 13, 13, 13, 14, 18, 40]],
             'قرائت‌ها' => ['rows' => $readings, 'header' => 1, 'filter' => true, 'widths' => [14, 11, 22, 10, 15, 10, 18]],
         ];
@@ -155,7 +282,7 @@ final class Report
             ? ['ساعتی', $hourly, 'روند ساعتی دما'] : ['روزانه', $daily, 'روند روزانه دما'];
         if (count($table) > 2) {
             $sheets['نمودار'] = ['rows' => [], 'chart' => [
-                'title' => $title . ' · ' . $s['name'], 'sheet' => $source, 'first' => 2, 'last' => count($table), 'category' => 0,
+                'title' => $title . ' · ' . $s['name'], 'sheet' => $source, 'first' => 2, 'last' => count($table), 'category' => 0, 'dashed' => [4, 5],
                 'series' => [[1, 'کمینه', '3B82C4'], [2, 'میانگین', '12708C'], [3, 'بیشینه', 'D9534F'], [4, 'حد پایین', '9AB8CF'], [5, 'حد بالا', 'E8A9A6']],
             ]];
         }

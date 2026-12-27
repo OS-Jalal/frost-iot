@@ -102,7 +102,10 @@ final class Db
         $stmt = $this->pdo->prepare('insert into samples(ts,a,b,c,d,e) values (:ts,:a,:b,:c,:d,:e)
             on conflict(ts) do update set a=coalesce(excluded.a,a), b=coalesce(excluded.b,b),
             c=coalesce(excluded.c,c), d=coalesce(excluded.d,d), e=coalesce(excluded.e,e)');
+        // One disk write for the whole batch; a savepoint also works inside an open transaction.
+        $this->pdo->exec('savepoint samples');
         foreach ($rows as $row) $stmt->execute($row);
+        $this->pdo->exec('release samples');
     }
     public function samples(int $from, int $to): array
     {

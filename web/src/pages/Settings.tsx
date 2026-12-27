@@ -3,10 +3,11 @@ import { request, useApi, ApiError, type DeviceInfo, type Settings as Values, ty
 import { DeviceList } from "../DeviceList";
 import { Notifications } from "../Notifications";
 import { useText } from "../text";
+import { matches } from "../DevicePicker";
 
 type Field = [key: string, type: "text" | "number" | "check" | "select", label?: string, options?: (string | number)[]];
 const GENERAL: Field[] = [["name", "text"], ["place", "text"], ["low", "number", "lowLimit"], ["high", "number", "highLimit"],
-  ["critical_margin", "number"], ["alert_delay", "number"], ["reminder", "number"], ["periodic_report", "check"]];
+  ["critical_margin", "number"], ["alert_delay", "number"], ["reminder", "number"], ["periodic_report", "check"], ["bale", "check"]];
 const BEHAVIOUR: Field[] = [["duty_limit", "number"], ["no_cycle_minutes", "number"], ["jump_rise", "number"]];
 const SENSOR: Field[] = [["channel", "select", "channel", ["a", "b", "c", "d", "e"]], ["divisor", "select", "divisor", [1, 10, 100, 1000]],
   ["running_w", "number"], ["idle_w", "number"], ["humidity", "check", "useHumidity"]];
@@ -51,6 +52,7 @@ function Users({devices}:{devices:DeviceInfo[]}) {
   const { t, error, lang } = useText();
   const { data, reload } = useApi<{ users: (User & {devices:string[]; source?:string})[] }>("users");
   const [problem, warn] = useState("");
+  const [query, search] = useState(""), [open, expand] = useState(0);
   const run = async (work: () => Promise<unknown>) => {
     try { warn(""); await work(); reload(); return true; }
     catch (x) { warn((x as ApiError).code); return false; }
@@ -58,10 +60,12 @@ function Users({devices}:{devices:DeviceInfo[]}) {
   return (
     <section className="panel form">
       <h2>{t("users")}</h2>
+      {(data?.users.length ?? 0) > 12 && <input type="search" value={query} onChange={(e) => search(e.target.value)}
+        placeholder={lang === "fa" ? "جست‌وجوی کاربر" : "Find a user"} />}
       <ul className="users">
-        {data?.users.map((u) => (
+        {data?.users.filter((u) => u.username.toLowerCase().includes(query.trim().toLowerCase())).map((u) => (
           <li key={u.id}><bdi>{u.username}</bdi><span className="muted">{t(u.role)}{u.source==="hiva"?" · Hiva":""}</span>
-            {u.role==="viewer" && u.source!=="hiva" && <details key={u.devices.join(",")}>
+            {u.role==="viewer" && u.source!=="hiva" && <details key={u.devices.join(",")} onToggle={(e) => { if (e.currentTarget.open) expand(u.id); }}>
               <summary>{t("devices")} ({u.devices.length})</summary>
               <form onSubmit={async e=>{
                 e.preventDefault();
@@ -69,7 +73,8 @@ function Users({devices}:{devices:DeviceInfo[]}) {
                 const box=e.currentTarget.closest("details");
                 if(await run(()=>request("PUT","users",{},{id:u.id,devices:ids}))) box?.removeAttribute("open");
               }}>
-                {devices.map(d=><label key={d.id} style={{display:"flex",alignItems:"center",gap:8}}>
+                {/* Hundreds of checkboxes per user would freeze the page, so only the open one has them. */}
+                {open===u.id && devices.map(d=><label key={d.id} style={{display:"flex",alignItems:"center",gap:8}}>
                   <input style={{width:"auto"}} type="checkbox" name="devices" value={d.id} defaultChecked={u.devices.includes(d.id)}/>
                   {d.name} · {d.id}
                 </label>)}

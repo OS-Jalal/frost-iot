@@ -10,11 +10,11 @@ final class Api
         // "METHOD route" => minimum role (null = public)
         'POST setup' => null, 'POST login' => null,
         'GET glass'=>'viewer', 'GET inventory'=>'admin', 'GET me' => 'viewer', 'GET live' => 'viewer', 'GET history' => 'viewer', 'GET stats' => 'viewer',
-        'GET report' => 'viewer', 'GET hourly' => 'viewer', 'GET samples' => 'viewer', 'GET events' => 'viewer', 'POST ack' => 'viewer', 'GET export' => 'viewer',
+        'GET report' => 'viewer', 'GET hourly' => 'viewer', 'GET samples' => 'viewer', 'GET events' => 'viewer', 'POST ack' => 'viewer', 'GET export' => 'viewer', 'GET overview' => 'viewer',
         'GET settings' => 'viewer', 'PUT settings' => 'admin', 'GET health' => 'admin', 'PUT users' => 'admin',
         'GET users' => 'admin', 'POST users' => 'admin', 'DELETE users' => 'admin',
         'GET push' => 'viewer', 'POST push' => 'viewer', 'DELETE push' => 'viewer',
-        'GET devices' => 'viewer', 'POST devices' => 'admin', 'DELETE devices' => 'admin',
+        'GET devices' => 'viewer', 'GET alerts' => 'viewer', 'POST devices' => 'admin', 'DELETE devices' => 'admin',
     ];
 
     private Db $main;
@@ -42,7 +42,7 @@ final class Api
             if ($need !== null && $this->hiva !== null) HivaAccounts::refresh($this->main, $this->config, $this->hiva, $user, $this->now);
             // Data routes read the selected device; accounts and devices always use the main database.
             $this->db = $this->main;
-            if ($need !== null && !in_array($route, ['me','push','users','devices','inventory'], true)) {
+            if ($need !== null && !in_array($route, ['me','push','users','devices','alerts','inventory','overview'], true)) {
                 $ids = $this->visible($user);
                 $id = $query['device'] ?? $ids[0] ?? null;
                 if (!in_array($id, $ids, true)) return self::error(404, 'no_device');
@@ -64,8 +64,9 @@ final class Api
                 'GET events' => $this->events($query),
                 'POST ack' => $this->ack($body, $user),
                 'GET export' => $this->export($query),
+                'GET overview' => $this->overview($user, $query),
                 'GET settings' => self::ok(['settings' => Settings::all($this->db)]),
-                'PUT settings' => self::ok(['settings' => Settings::update($this->db, $body)]),
+                'PUT settings' => self::ok(['settings' => $this->saveSettings((string) $query['device'], $body)]),
                 'GET health' => $this->health(),
                 'GET users' => $this->users(),
                 'PUT users' => $this->assign($body),
@@ -75,6 +76,7 @@ final class Api
                 'POST push' => $this->subscribe($body, $user),
                 'DELETE push' => $this->unsubscribe($body, $user),
                 'GET devices' => $this->devices($user),
+                'GET alerts' => $this->alerts($user),
                 'POST devices' => $this->addDevice($body),
                 'DELETE devices' => Devices::remove($this->main, $this->config, self::text($query, 'id'))
                     ? self::ok(['removed' => true]) : self::error(409, 'primary_device'),
@@ -87,6 +89,13 @@ final class Api
     private static function ok(array $body): array { return ['status' => 200, 'body' => $body]; }
     private static function error(int $status, string $code): array { return ['status' => $status, 'body' => ['error' => $code]]; }
     private static function text(array $in, string $key): string { return is_string($in[$key] ?? null) ? $in[$key] : ''; }
+
+    private function saveSettings(string $id, array $patch): array
+    {
+        $settings = Settings::update($this->db, $patch);
+        Devices::remember($this->main, $id, $settings['name']);
+        return $settings;
+    }
 
     private function setup(array $body): array
     {
@@ -157,12 +166,12 @@ final class Api
         $history = ($query['view'] ?? '')==='history';
         if ($history) {
             // The local preview can be running without a cron worker.
-            if ($this->now - (int)$this->db->get('archive_at', 0) >= 300
-                && $this->now - (int)$this->db->get('glass_attempt', 0) >= 90) {
+            if ($this->now - (int)$this->db->get('archive_at', 0) >= Ingest::ARCHIVE_EVERY
+                && $this->now - (int)$this->db->get('glass_attempt', 0) >= Ingest::POLL_EVERY) {
                 $this->db->put('glass_attempt', $this->now);
                 try {
                     $count = (int)$this->db->value('select count(*) from samples');
-                    $historyRows = Ingest::archive($this->fetch, $id, $count < 100 ? 1000 : 50, $this->now);
+                    $historyRows = Ingest::archive($this->fetch, $id, $count < 100 ? 1000 : 10, $this->now);
                     if ($historyRows) {
                         $this->db->addSamples($historyRows);
                         $this->db->put('archive_at', $this->now);
@@ -174,9 +183,15 @@ final class Api
             $rows = $this->db->samples($this->now - 50*3600,$this->now);
         } else {
             try {
-                $data = ($this->fetch)("log-last-data?id=$id");
+                // Every open tab asks every few seconds; Hiva is asked at most once per poll period.
+                $cached = $this->db->get('latest');
+                $data = is_array($cached) && $this->now - $cached['at'] < Ingest::POLL_EVERY
+                    ? $cached['data'] : ($this->fetch)("log-last-data?id=$id");
                 $rows = [Sensor::latest($data,$id,$this->now)];
-                $this->db->addSamples($rows);
+                if ($data !== ($cached['data'] ?? null)) {
+                    $this->db->addSamples($rows);
+                    $this->db->put('latest', ['at'=>$this->now,'data'=>$data]);
+                }
             } catch (\Throwable) {return self::error(502,'unavailable');}
         }
         $items = [];
@@ -286,7 +301,13 @@ final class Api
     private function export(array $query): array
     {
         [$from, $to] = $this->range($query);
-        if (($query['format'] ?? '') === 'xlsx') return $this->workbook($from, $to);
+        // A workbook needs about 3 MB of memory per day of readings, a CSV far less.
+        $excel = ($query['format'] ?? '') === 'xlsx';
+        if ($to - $from > ($excel ? 32 : 93) * self::DAY) throw new \InvalidArgumentException('range');
+        if ($excel) {
+            self::roomForWorkbook();
+            return $this->workbook($from, $to);
+        }
         $csv = "\xEF\xBB\xBFtimestamp_utc,tehran,temp_C,humidity_percent,compressor_estimate\r\n";
         foreach ($this->series($from, $to, Settings::all($this->db)) as $p) {
             if ($p['ts'] < $from || $p['ts'] > $to) continue;
@@ -298,10 +319,40 @@ final class Api
         return self::ok(['csv' => $csv]);
     }
 
+    private static function roomForWorkbook(): void
+    {
+        $limit = (string) ini_get('memory_limit');
+        if ($limit !== '-1' && (int) $limit * (stripos($limit, 'g') !== false ? 1024 : 1) < 256) @ini_set('memory_limit', '256M');
+    }
+
+    /** All devices of the account in one workbook. */
+    private function overview(array $user, array $query): array
+    {
+        [$from, $to] = $this->range($query);
+        if ($to - $from > 32 * self::DAY) throw new \InvalidArgumentException('range');
+        $ids = $this->visible($user);
+        if (!$ids) return self::error(404, 'no_device');
+        self::roomForWorkbook();
+        @set_time_limit(300);
+        // One device in memory at a time.
+        $devices = (function () use ($ids, $from, $to) {
+            foreach ($ids as $id) {
+                $this->db = Devices::open($this->main, $this->config, (string) $id);
+                $s = Settings::all($this->db);
+                yield ['id' => (string) $id, 'settings' => $s, 'series' => $this->series($from, $to, $s),
+                    'first' => ($first = $this->db->value('select min(ts) from samples')) === null ? null : (int) $first,
+                    'alerts' => (int) $this->db->value('select count(*) from events where started <= ? and (ended is null or ended >= ?)', [$to, $from])];
+            }
+        })();
+        return self::ok(['file' => Report::overview($devices, $from, $to, $this->now),
+            'filename' => 'frost-all-' . date('Y-m-d', $from) . '_' . date('Y-m-d', $to)]);
+    }
+
     private function workbook(int $from, int $to): array
     {
         $s = Settings::all($this->db);
-        return self::ok(['file' => Report::workbook($this->db, $this->series($from, $to, $s), $s, $from, $to, $this->now)]);
+        return self::ok(['file' => Report::workbook($this->db, $this->series($from, $to, $s), $s, $from, $to, $this->now),
+            'filename' => 'frost-' . preg_replace('/\D/', '', (string) $s['place']) . '-' . date('Y-m-d', $from) . '_' . date('Y-m-d', $to)]);
     }
 
     private function hourly(array $query): array
@@ -363,10 +414,24 @@ final class Api
 
     private function devices(array $user): array
     {
-        $list = array_map(fn ($id) => [
-            'id' => $id, 'name' => Settings::all(Devices::open($this->main, $this->config, $id))['name'],
-        ], $this->visible($user));
-        return self::ok(['devices' => $list]);
+        $ids = $this->visible($user);
+        $names = Devices::names($this->main, $this->config, $ids);
+        return self::ok(['devices' => array_map(fn ($id) => ['id' => (string) $id, 'name' => $names[$id]], $ids)]);
+    }
+
+    /** Open alerts of every visible device in one request, for the push notification. */
+    private function alerts(array $user): array
+    {
+        $ids = $this->visible($user);
+        $names = Devices::names($this->main, $this->config, $ids);
+        $alerts = [];
+        foreach ($ids as $id) {
+            $db = Devices::open($this->main, $this->config, (string) $id);
+            foreach ($db->all('select type from events where ended is null order by started desc') as $event) {
+                $alerts[] = ['name' => $names[$id], 'type' => $event['type']];
+            }
+        }
+        return self::ok(['devices' => count($ids), 'alerts' => $alerts]);
     }
 
     private function addDevice(array $body): array
@@ -385,8 +450,13 @@ final class Api
 
     private function users(): array
     {
+        $ids = Devices::ids($this->main, $this->config);
+        $held = [];
+        foreach ($this->main->all('select user_id, device from user_devices') as $row) $held[$row['user_id']][] = $row['device'];
         $users = $this->main->all('select id, username, role, source from users order by id');
-        foreach ($users as &$u) $u['devices'] = $this->visible($u);
+        foreach ($users as &$u) {
+            $u['devices'] = $u['role'] === 'admin' ? $ids : array_values(array_intersect($ids, $held[$u['id']] ?? []));
+        }
         return self::ok(['users'=>$users]);
     }
 

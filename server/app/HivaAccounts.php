@@ -46,11 +46,21 @@ final class HivaAccounts
         }
     }
 
+    /** Applies a fresh device list of an account; writes only what changed. */
+    public static function sync(Db $main, array $config, int $uid, array $devices, int $now): void
+    {
+        $wanted = array_map('strval', array_keys(array_filter($devices, self::measuresTemperature(...))));
+        $held = array_column($main->all('select device from user_devices where user_id = ?', [$uid]), 'device');
+        if (array_diff($wanted, $held) || array_diff($held, $wanted)) self::grant($main, $config, $uid, $devices, $now);
+        else $main->run('update users set synced = ? where id = ?', [$now, $uid]);
+    }
+
     private static function grant(Db $main, array $config, int $uid, array $devices, int $now): void
     {
         $granted = [];
         foreach ($devices as $id => $item) {
             $id = (string) $id;
+            if (!self::measuresTemperature($item)) continue;
             if (Devices::register($main, $config, $id, self::initial($id, $item))) $granted[] = $id;
         }
         $main->tx(function () use ($main, $uid, $granted, $now) {
@@ -61,22 +71,41 @@ final class HivaAccounts
         });
     }
 
+    /**
+     * Hiva also serves other machines, such as oxygen generators; showing their readings as
+     * degrees would raise false alarms. A device is left out only when its labels say so.
+     */
+    private static function measuresTemperature(array $item): bool
+    {
+        $labels = is_array($item['labels'] ?? null) ? $item['labels'] : [];
+        $other = false;
+        foreach (is_array($item['active_input'] ?? null) ? $item['active_input'] : [] as $input) {
+            $label = is_string($input) && is_string($labels[$input] ?? null) ? $labels[$input] : '';
+            if (preg_match('/دما|temp/iu', $label)) return true;
+            if (preg_match('/اکسیژن|فشار|جر[یي]ان|oxygen|pressure|flow/iu', $label)) $other = true;
+        }
+        return !$other;
+    }
+
     /** Starting settings of a device seen for the first time, taken from its Hiva labels. */
     private static function initial(string $id, array $item): array
     {
         $labels = is_array($item['labels'] ?? null) ? $item['labels'] : [];
         $name = is_string($labels['deviceName'] ?? null) ? trim(\utf8_cut($labels['deviceName'], 60)) : '';
-        $settings = ['name' => $name !== '' ? $name : "دستگاه $id", 'place' => "Hiva · $id"];
+        // The bot belongs to the operator: a customer's device stays out of it unless an admin adds it.
+        $settings = ['name' => $name !== '' ? $name : "دستگاه $id", 'place' => "Hiva · $id",
+            'bale' => false, 'periodic_report' => false];
 
         $channel = null;
         foreach (Sensor::CHANNELS as $k) {
             $label = $labels['input' . strtoupper($k)] ?? null;
             if (is_string($label) && preg_match('/دما|temp/iu', $label)) { $channel = $k; break; }
         }
-        $active = $item['active_input'] ?? null;
-        if ($channel === null && is_array($active) && count($active) === 1 && is_string($active[0] ?? null)) {
-            $only = strtolower(substr($active[0], -1));
-            if (in_array($only, Sensor::CHANNELS, true)) $channel = $only;
+        // Without a telling label, take the first input the device actually uses.
+        foreach (is_array($item['active_input'] ?? null) ? $item['active_input'] : [] as $input) {
+            if ($channel !== null) break;
+            $k = is_string($input) ? strtolower(substr($input, -1)) : '';
+            if (in_array($k, Sensor::CHANNELS, true)) $channel = $k;
         }
         if ($channel !== null) $settings['channel'] = $channel;
 

@@ -111,7 +111,7 @@ try {
     }
     if (isset($result['body']['file'])) {
         header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-        header('Content-Disposition: attachment; filename="frost-' . date('Y-m-d') . '.xlsx"');
+        header('Content-Disposition: attachment; filename="' . ($result['body']['filename'] ?? 'frost-' . date('Y-m-d')) . '.xlsx"');
         echo $result['body']['file'];
         exit;
     }
