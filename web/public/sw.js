@@ -14,14 +14,11 @@ self.addEventListener("push", (event) => {
   event.waitUntil((async () => {
     let body = "وضعیت تغییر کرده است. برای دیدن جزئیات باز کنید.";
     try {
-      const { devices } = await get("r=devices");
+      const { devices, alerts } = await get("r=alerts");
       // No accessible device (access withdrawn): never claim anything about a device's state.
-      if (!devices.length) throw new Error("no devices");
-      const lines = [];
-      for (const d of devices) {
-        const { events } = await get("r=events&status=open&device=" + encodeURIComponent(d.id));
-        for (const e of events) lines.push(d.name + ": " + (TITLES[e.type] ?? e.type));
-      }
+      if (!devices) throw new Error("no devices");
+      const lines = alerts.slice(0, 8).map((a) => a.name + ": " + (TITLES[a.type] ?? a.type));
+      if (alerts.length > lines.length) lines.push("و " + (alerts.length - lines.length) + " مورد دیگر");
       body = lines.length ? lines.join("\n") : "مشکل برطرف شد.";
     } catch { /* signed out or offline: keep the generic text */ }
     await self.registration.showNotification("فراست", { body, tag: "frost", renotify: true, icon: "favicon.svg", dir: "rtl", lang: "fa" });

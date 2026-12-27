@@ -58,7 +58,8 @@ final class Alerts
             $last = $db->latestSample();
             if ($last) {
                 $stale = $now - (int) $last['ts'] > self::FRESH;
-                $check('offline', $stale);
+                // Out of service for a week: nothing new to open and nobody to keep reminding.
+                if ($now - (int) $last['ts'] <= 7 * 86400) $check('offline', $stale);
                 // Old data says nothing about the cabinet, so temperature events stay as they are.
                 if (!$stale) {
                     $raw = $last[$s['channel']];
@@ -133,6 +134,7 @@ final class Alerts
         if ($value !== null) $lines[] = 'دمای فعلی ' . number_format($value, 2) . '°C';
         if ($worst !== null && ($type === 'high' || $type === 'low')) $lines[] = 'بدترین ' . number_format($worst, 2) . '°C';
         if ($type === 'overwork' || $type === 'nocycle') $lines[] = 'تخمین از روی دماست، نه اندازه‌گیری کمپرسور';
+        if (!$s['bale']) return;
         $db->run('insert into outbox(chat_id, body, created) select chat_id, ?, ? from subscribers',
             [implode("\n", $lines), $now]);
     }

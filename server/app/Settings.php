@@ -12,6 +12,8 @@ final class Settings
         'channel' => 'c', 'divisor' => 100, 'humidity' => false,
         'running_w' => 180.0, 'idle_w' => 8.0,
         'periodic_report' => true,
+        // Alerts and reports of this device also go to the Bale bot.
+        'bale' => true,
         'duty_limit' => 60, 'no_cycle_minutes' => 120, 'jump_rise' => 2.0,
     ];
     private const RANGES = [
@@ -47,9 +49,9 @@ final class Settings
             if ($v === '' || strlen($v) > 200) throw $bad;
             return $v;
         }
-        if ($key === 'channel') return in_array($v, ['c', 'd'], true) ? $v : throw $bad;
+        if ($key === 'channel') return in_array($v, Sensor::CHANNELS, true) ? $v : throw $bad;
         if ($key === 'divisor') return in_array($v, [1, 10, 100, 1000], true) ? $v : throw $bad;
-        if ($key === 'humidity' || $key === 'periodic_report') return is_bool($v) ? $v : throw $bad;
+        if ($key === 'humidity' || $key === 'periodic_report' || $key === 'bale') return is_bool($v) ? $v : throw $bad;
         [$lo, $hi] = self::RANGES[$key];
         if (!is_int($v) && !is_float($v) || $v < $lo || $v > $hi) throw $bad;
         return is_int(self::DEFAULTS[$key]) ? (int) $v : (float) $v;

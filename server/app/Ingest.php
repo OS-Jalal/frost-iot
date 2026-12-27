@@ -5,6 +5,10 @@ namespace Frost;
 /** One cron pass: fetch, store, evaluate. */
 final class Ingest
 {
+    /** Seconds between polls of one device; devices store a reading every two minutes. */
+    public const POLL_EVERY = 115;
+    public const ARCHIVE_EVERY = 1800;
+
     /**
      * @param callable(string):array $fetch
      * @return bool true when something new deserves a notification
@@ -15,17 +19,19 @@ final class Ingest
         $errors = [];
         $apiOk = false;
         try {
-            $db->addSamples([Sensor::latest($fetch("loglastjson81.php?id=$device"), $device, $now)]);
+            $data = $fetch("log-last-data?id=$device");
+            $db->addSamples([Sensor::latest($data, $device, $now)]);
+            // Open dashboards read this instead of asking Hiva themselves.
+            $db->put('latest', ['at' => $now, 'data' => $data]);
             $apiOk = true;
         } catch (\Throwable $e) {
             $errors[] = 'latest: ' . $e->getMessage();
         }
         try {
-            $newest = (int) $db->value('select coalesce(max(ts), 0) from samples where ts < ?', [$now - 600]);
-            $backfill = (int) $db->value('select count(*) from samples') < 100 || $now - $newest > 3600;
-            // The archive is heavier, so it is read every five minutes or when history has a hole.
-            if ($apiOk && ($backfill || $now - $db->get('archive_at', 0) >= 300)) {
-                $db->addSamples(self::archive($fetch, $device, $backfill ? 50 : 5, $now));
+            // Hiva asks for few requests: the archive only fills what polling missed, twice an hour.
+            // A silent device has a permanent hole, so the hole alone must not trigger a request.
+            if ($apiOk && $now - $db->get('archive_at', 0) >= self::ARCHIVE_EVERY) {
+                $db->addSamples(self::archive($fetch, $device, self::archiveRows($db, $now), $now));
                 $db->put('archive_at', $now);
             }
         } catch (\Throwable $e) {
@@ -38,18 +44,29 @@ final class Ingest
         return $notify;
     }
 
+    /** A long history for a new device or a hole, otherwise only the last few records. */
+    public static function archiveRows(Db $db, int $now): int
+    {
+        $newest = (int) $db->value('select coalesce(max(ts), 0) from samples where ts < ?', [$now - 600]);
+        return (int) $db->value('select count(*) from samples') < 100 || $now - $newest > 3600 ? 1000 : 10;
+    }
+
+    public static function archivePath(string $device, int $rows): string
+    {
+        // One request carries the times and every channel.
+        $inputs = array_map(fn ($k) => 'input' . strtoupper($k), Sensor::CHANNELS);
+        return "array-data?id=$device&row=$rows&in=time_date," . implode(',', $inputs);
+    }
+
     public static function archive(callable $fetch, string $device, int $rows, int $now): array
     {
-        $read = function (string $key) use ($fetch, $device, $rows): array {
-            $data = $fetch("arrayjsonv4.php?tname=test81mini&row=$rows&id=$device&in=$key");
-            if (!is_array($data[$key] ?? null)) throw new \RuntimeException("bad column $key");
-            return $data[$key];
-        };
-        $times = $read('TiME_DATE');
+        $data = $fetch(self::archivePath($device, $rows));
+        $times = $data['time_date'] ?? null;
+        if (!is_array($times)) throw new \RuntimeException('bad column time_date');
         $columns = [];
         foreach (Sensor::CHANNELS as $k) {
-            try { $columns[$k] = $read('input' . strtoupper($k)); }
-            catch (\Throwable) { /* a missing channel stays empty */ }
+            // A missing channel stays empty.
+            if (is_array($data['input' . strtoupper($k)] ?? null)) $columns[$k] = $data['input' . strtoupper($k)];
         }
         return Sensor::archive($times, $columns, $now);
     }

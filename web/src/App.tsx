@@ -9,6 +9,7 @@ import Events from "./pages/Events";
 import Reports from "./pages/Reports";
 import Settings from "./pages/Settings";
 import Login from "./pages/Login";
+import { DevicePicker } from "./DevicePicker";
 
 const PAGES = { liquid: Box, home: House, charts: ChartSpline, events: Bell, reports: FileText, settings: Gear };
 type Page = keyof typeof PAGES;
@@ -115,6 +116,8 @@ export default function App() {
   // Tells the other tabs that the account of this browser changed.
   const announce = () => keep("frost.session", String(Date.now()));
   const leave = async () => { await dropPush().catch(() => {}); await request("POST", "logout").catch(() => {}); announce(); setUser(null); };
+  // "" keeps following the first allowed device.
+  const pick = (id: string) => setDevice(id === devices[0]?.id ? "" : id);
   const tools = (
     <>
       <button onClick={() => setLang(lang === "fa" ? "en" : "fa")}>{text.t("language")}</button>
@@ -131,7 +134,10 @@ export default function App() {
           <button onClick={leave}>{text.t("signOut")}</button>
         </section>
       ) : page==="liquid" ? (
-        <iframe key={session + ":" + effective} title="Frost Liquid Glass" className="liquidFrame" src={"./liquid/"+(lang==="en"?"en":"index")+".html?device="+encodeURIComponent(effective)+"&account="+user.id+"&mode="+user.role} />
+        <>
+          <iframe key={session + ":" + effective} title="Frost Liquid Glass" className={devices.length > 1 ? "liquidFrame withPicker" : "liquidFrame"} src={"./liquid/"+(lang==="en"?"en":"index")+".html?device="+encodeURIComponent(effective)+"&account="+user.id+"&mode="+user.role} />
+          {devices.length > 1 && <DevicePicker devices={devices} value={effective} pick={pick} floating />}
+        </>
       ) : (
         <div className="shell">
           <nav>
@@ -144,12 +150,7 @@ export default function App() {
           <div className="content">
             <header>
               <h2>{page === "home" ? "" : text.t(page)}</h2>
-              {devices.length > 1 && (
-                <select className="devicePick" aria-label={text.t("devices")} value={device || devices[0].id}
-                  onChange={(e) => setDevice(e.target.value === devices[0].id ? "" : e.target.value)}>
-                  {devices.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-                </select>
-              )}
+              {devices.length > 1 && <DevicePicker devices={devices} value={effective} pick={pick} />}
               {tools}
               <button aria-label={text.t("signOut")} title={text.t("signOut")}
                 onClick={leave}><LogOut /></button>

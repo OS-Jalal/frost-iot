@@ -168,13 +168,13 @@ final class Xlsx
         $series = '';
         foreach ($chart['series'] as $i => [$col, $label, $color]) {
             $series .= "<c:ser><c:idx val=\"$i\"/><c:order val=\"$i\"/><c:tx><c:v>" . self::esc($label) . '</c:v></c:tx>'
-                . "<c:spPr><a:ln w=\"22225\"><a:solidFill><a:srgbClr val=\"$color\"/></a:solidFill></a:ln></c:spPr><c:marker><c:symbol val=\"none\"/></c:marker>"
+                . "<c:spPr><a:ln w=\"22225\"><a:solidFill><a:srgbClr val=\"$color\"/></a:solidFill>" . (in_array($col, $chart['dashed'] ?? [], true) ? '<a:prstDash val="dash"/>' : '') . "</a:ln></c:spPr><c:marker><c:symbol val=\"none\"/></c:marker>"
                 . '<c:cat><c:strRef><c:f>' . $range($chart['category']) . '</c:f></c:strRef></c:cat>'
                 . '<c:val><c:numRef><c:f>' . $range($col) . '</c:f></c:numRef></c:val><c:smooth val="0"/></c:ser>';
         }
         $axis = fn (string $tag, int $id, int $cross, string $pos, string $extra) => "<c:$tag><c:axId val=\"$id\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling><c:delete val=\"0\"/><c:axPos val=\"$pos\"/>"
             . ($tag === 'valAx' ? '<c:majorGridlines/><c:numFmt formatCode="0.0" sourceLinked="0"/>' : '')
-            . "<c:tickLblPos val=\"low\"/><c:crossAx val=\"$cross\"/><c:crosses val=\"autoZero\"/>$extra</c:$tag>";
+            . "<c:tickLblPos val=\"low\"/><c:crossAx val=\"$cross\"/><c:crosses val=\"" . ($tag === 'catAx' ? 'min' : 'autoZero') . "\"/>$extra</c:$tag>";
         return self::HEAD . '<c:chartSpace xmlns:c="' . self::NS . '/drawingml/2006/chart" xmlns:a="' . self::NS . '/drawingml/2006/main">'
             . '<c:chart><c:title><c:tx><c:rich><a:bodyPr/><a:p><a:pPr rtl="1"><a:defRPr sz="1300" b="1"/></a:pPr><a:r><a:rPr lang="fa-IR" sz="1300" b="1"/><a:t>' . self::esc($chart['title']) . '</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title>'
             . '<c:autoTitleDeleted val="0"/><c:plotArea><c:layout/><c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>' . $series
