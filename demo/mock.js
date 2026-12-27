@@ -235,10 +235,15 @@
   }
   function exportFile(anchor) {
     const url = new URL(anchor.href, location.href);
-    if (!url.pathname.endsWith("/api.php") || url.searchParams.get("r") !== "export") return false;
+    if (!url.pathname.endsWith("/api.php") || !["export", "overview"].includes(url.searchParams.get("r"))) return false;
     const state = load(), user = state.users.find((u) => u.id === state.session);
     if (!user) return true;
     const visible = Object.keys(state.devices).filter((d) => user.role === "admin" || user.devices.includes(d));
+    if (url.searchParams.get("r") === "overview") {
+      // One prepared workbook with all sample devices.
+      download(new URL("samples/frost-all.xlsx", root).href, "frost-all.xlsx");
+      return true;
+    }
     const id = url.searchParams.get("device") || visible[0];
     if (!visible.includes(id)) return true;
     if (url.searchParams.get("format") === "xlsx") {

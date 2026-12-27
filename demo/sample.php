@@ -8,6 +8,7 @@ use Frost\{Analysis, Db, Report, Settings};
 $out = ($argv[1] ?? 'dist-demo') . '/samples';
 if (!is_dir($out)) mkdir($out, 0755, true);
 $now = time();
+$all = [];
 foreach (['101' => 'یخچال آزمایشگاه', '102' => 'یخچال دارو', '201' => 'سردخانهٔ انبار'] as $id => $name) {
     $id = (string) $id;
     $db = Db::open(':memory:');
@@ -29,5 +30,7 @@ foreach (['101' => 'یخچال آزمایشگاه', '102' => 'یخچال دار�
     }
     $series = Analysis::series($db->samples($now - 7 * 86400 - 180, $now), $s);
     file_put_contents("$out/frost-$id.xlsx", Report::workbook($db, $series, $s, $now - 7 * 86400, $now, $now));
+    $all[] = ['id' => $id, 'settings' => $s, 'series' => $series, 'alerts' => (int) $db->value('select count(*) from events'), 'first' => $now - 7 * 86400];
 }
+file_put_contents("$out/frost-all.xlsx", Report::overview($all, $now - 7 * 86400, $now, $now));
 echo "samples written\n";
