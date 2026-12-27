@@ -183,3 +183,4 @@ body{background:radial-gradient(ellipse at 86% 6%,#29d4db23,transparent 40%),rad
 .devicePicker.floating select { flex: 1; max-width: 20em; min-width: 0; }
 .liquidFrame.withPicker { height: calc(100% - 60px); }
 .dayPick { display: inline-flex; align-items: center; gap: .5rem; white-space: nowrap; }
+.narrowPanel>*+*{margin-top:1rem}

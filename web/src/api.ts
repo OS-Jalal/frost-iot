@@ -40,7 +40,7 @@ export class ApiError extends Error {
 
 export async function request<T>(method: string, route: string, params: Record<string, string | number> = {}, body?: unknown): Promise<T> {
   const query = new URLSearchParams({ r: route });
-  if (device && !['users', 'devices', 'push', 'me', 'login', 'logout', 'setup'].includes(route)) query.set("device", device);
+  if (device && !['users', 'devices', 'push', 'password', 'me', 'login', 'logout', 'setup'].includes(route)) query.set("device", device);
   for (const [k, v] of Object.entries(params)) query.set(k, String(v));
   let response: Response;
   try {

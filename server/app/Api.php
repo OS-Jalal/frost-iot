@@ -13,6 +13,7 @@ final class Api
         'GET report' => 'viewer', 'GET hourly' => 'viewer', 'GET samples' => 'viewer', 'GET events' => 'viewer', 'POST ack' => 'viewer', 'GET export' => 'viewer', 'GET overview' => 'viewer',
         'GET settings' => 'viewer', 'PUT settings' => 'admin', 'GET health' => 'admin', 'PUT users' => 'admin',
         'GET users' => 'admin', 'POST users' => 'admin', 'DELETE users' => 'admin',
+        'GET password' => 'viewer', 'POST password' => 'viewer',
         'GET push' => 'viewer', 'POST push' => 'viewer', 'DELETE push' => 'viewer',
         'GET devices' => 'viewer', 'GET alerts' => 'viewer', 'POST devices' => 'admin', 'DELETE devices' => 'admin',
     ];
@@ -42,7 +43,7 @@ final class Api
             if ($need !== null && $this->hiva !== null) HivaAccounts::refresh($this->main, $this->config, $this->hiva, $user, $this->now);
             // Data routes read the selected device; accounts and devices always use the main database.
             $this->db = $this->main;
-            if ($need !== null && !in_array($route, ['me','push','users','devices','alerts','inventory','overview'], true)) {
+            if ($need !== null && !in_array($route, ['me','password','push','users','devices','alerts','inventory','overview'], true)) {
                 $ids = $this->visible($user);
                 $id = $query['device'] ?? $ids[0] ?? null;
                 if (!in_array($id, $ids, true)) return self::error(404, 'no_device');
@@ -71,6 +72,8 @@ final class Api
                 'GET users' => $this->users(),
                 'PUT users' => $this->assign($body),
                 'POST users' => $this->addUser($body),
+                'GET password' => self::ok(['allowed' => $this->localAccount($user)]),
+                'POST password' => $this->changePassword($body, $user),
                 'DELETE users' => $this->deleteUser($query),
                 'GET push' => self::ok(['key' => Push::keys($this->main)['public']]),
                 'POST push' => $this->subscribe($body, $user),
@@ -478,6 +481,27 @@ final class Api
             if (!$ids) $this->main->run('delete from push where user_id = ?', [$uid]);
             return self::ok(['saved'=>true]);
         });
+    }
+
+    /** Hiva customers keep their password at Hiva; only local accounts have one here. */
+    private function localAccount(array $user): bool
+    {
+        return $this->main->value('select source from users where id = ?', [$user['id']]) === 'local';
+    }
+
+    private function changePassword(array $body, array $user): array
+    {
+        if (!$this->localAccount($user)) return self::error(400, 'hiva_password');
+        $bucket = "password:{$user['id']}";
+        if (Auth::throttled($this->main, $bucket, $this->now)) return self::error(429, 'too_many_attempts');
+        $new = self::text($body, 'password');
+        if (!Auth::verify($this->main, $user['username'], self::text($body, 'current'))) {
+            Auth::failed($this->main, $bucket, $this->now);
+            return self::error(400, 'bad_current');
+        }
+        if (strlen($new) < Auth::MIN_PASSWORD || strlen($new) > 200) return self::error(400, 'short_password');
+        $this->main->run('update users set password = ? where id = ?', [password_hash($new, PASSWORD_DEFAULT), $user['id']]);
+        return self::ok(['saved' => true]);
     }
 
     private function addUser(array $body): array
