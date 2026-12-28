@@ -4,6 +4,7 @@ import { consumption, deviceId, type PowerRow, type Setup } from "./fridge";
 import { channels, type Channel } from "./hiva";
 import { type Feed, type Point, hour, clock, stamp, num, fa } from "./data";
 import { sec } from "./monitor";
+import * as latin from "./latin";
 
 export function Calibration({
   cfg,
@@ -189,6 +190,7 @@ export function Energy({
   live?: Point;
   setup: () => void;
 }) {
+  const { fa, num, clock } = latin;
   const [pick, select] = useState<number>();
   const [watts, toggle] = useState(false);
   const start = end - range * hour,
@@ -438,6 +440,7 @@ function Duty({
   step: number;
   count: number;
 }) {
+  const { num, clock } = latin;
   const [pick, set] = useState<number>();
   const bins = Array.from({ length: count }, (_, i) => {
     const from = start + i * step,

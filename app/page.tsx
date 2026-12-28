@@ -65,6 +65,7 @@ import {
   CycleSummary,
 } from "./monitor";
 import { Analysis } from "./analysis";
+import * as latin from "./latin";
 const sections:Record<number,string[]> = {
 1:["مصرف برق","ساعتی"],2:["مدل سه‌بعدی","کمپرسور","مصرف برق"],
 4:["دما","کمپرسور","مصرف برق","ساعتی","رویدادها","خوانش‌ها"],
@@ -482,7 +483,7 @@ export default function Page() {
                 {p ? (
                   <>
                     <div className="showValue" dir="ltr">
-                      {num(p.t, 2)}
+                      {latin.num(p.t, 2)}
                       <span>°C</span>
                     </div>
                     <div className="showStamp">
@@ -647,7 +648,7 @@ export default function Page() {
                 {![5, 6].includes(page) && (
                   <div className="actions">
                     <span>
-                      آخرین بررسی <bdi>{clock(end)}</bdi>
+                      آخرین بررسی <bdi>{page===7||(page===2&&part===1)?latin.clock(end):clock(end)}</bdi>
                     </span>
                     <button
                       aria-label="به‌روزرسانی"
@@ -706,7 +707,7 @@ export default function Page() {
               
               {page === 1 && (
                 <>
-                  <Period range={range} set={setRange} />
+                  <Period range={range} set={setRange} english={part===0} />
                   {part===0 ? electricity(range) : <Hourly {...{ points, end, dev, range, power }} />}
                 </>
               )}
@@ -735,7 +736,7 @@ export default function Page() {
                 />
               )}
               {page===2 && part===2 && electricity(24)}
-              {page===7 && part===2 && <><Period range={range} set={setRange}/>{electricity(range)}</>}
+              {page===7 && part===2 && <><Period range={range} set={setRange} english/>{electricity(range)}</>}
               {page === 8 && part===1 && <Tracker data={data} end={end} reason={reason} />}
               {page===8 && part===0 && (
                 <Probes {...{ data, now }} graph={() => navigate(7)} />

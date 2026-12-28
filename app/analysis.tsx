@@ -15,17 +15,13 @@ import {
   type Device,
   type Feed,
   type Point,
-  fa,
-  clock,
   hour,
   gap,
-  num,
-  stamp,
   stats,
   status,
 } from "./data";
 import { analyze, waveform } from "./fridge";
-import { sec } from "./monitor";
+import { fa, num, clock, stamp, sec, text } from "./latin";
 
 function Span({
   set,
@@ -65,7 +61,7 @@ const series = [
   "دمای واقعی",
   "مدل دندان‌اره‌ای",
   "کمپرسور روشن",
-  "میانگین ۲۰ دقیقه",
+  text("میانگین ۲۰ دقیقه"),
   "اوج و فرود",
   "محدوده مجاز",
 ];
@@ -331,7 +327,7 @@ export function Analysis({
                   rows.length ? stamp(rows.at(-1)!.ts) : "بدون داده",
                 ],
                 [
-                  "میانگین ۲۰ دقیقه",
+                  text("میانگین ۲۰ دقیقه"),
                   num(mean, 2) + " °C",
                   fa(recent.length) + " نمونه",
                 ],
@@ -551,7 +547,7 @@ export function Analysis({
           <section className="panel deck">
             <h2>
               <Clock3 />
-              بازه‌های ۲۰ دقیقه‌ای
+              {text("بازه‌های ۲۰ دقیقه‌ای")}
             </h2>
             <div className="windows">
               {g.windows.map((w) => (

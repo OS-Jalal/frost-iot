@@ -30,6 +30,7 @@ import {
   num,
   fa,
 } from "./data";
+import * as latin from "./latin";
 import { deviceId } from "./fridge";
 export const sec = (ts?: number) =>
   ts
@@ -240,6 +241,7 @@ export function DayPanel({
   dev: Device;
   p?: Point;
 }) {
+  const { fa, num, clock } = latin;
   const [pick, select] = useState(23),
     [zoom, setZoom] = useState(1);
   const plot = useRef<HTMLDivElement>(null);
@@ -319,7 +321,7 @@ export function DayPanel({
       <div className="panelTitle">
         <h2>
           <Gauge />
-          پایش ۲۴ ساعته
+          {latin.text("پایش ۲۴ ساعته")}
         </h2>
         <div className="inlineControls">
           <button
@@ -584,6 +586,7 @@ export function CycleSummary({
   estimated: boolean;
   live?: Point;
 }) {
+  const { fa, num, clock } = latin;
   const s = stats(points, end);
   let start: number | undefined = undefined,
     total = 0,

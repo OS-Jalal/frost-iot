@@ -80,7 +80,9 @@ export function Spark({
 export function Period({
   range,
   set,
+  english,
 }: {
+  english?: boolean;
   range: number;
   set: (n: number) => void;
 }) {
@@ -88,7 +90,7 @@ export function Period({
     <div className="period">
       {[1, 6, 12, 24].map((h) => (
         <button key={h} aria-pressed={h === range} onClick={() => set(h)}>
-          {fa(h)} ساعت
+          {english ? h : fa(h)} ساعت
         </button>
       ))}
     </div>
