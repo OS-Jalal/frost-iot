@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useApi, type History, type Live, type Stats } from "../api";
 import { Chart } from "../Chart";
 import { Sawtooth } from "../Analysis";
+import { Doors } from "../Doors";
 import { Hourly } from "../Hourly";
 import { useText } from "../text";
 
@@ -36,6 +37,7 @@ export default function Charts() {
           ] as const).map(([k, v]) => (<div key={k}><dt>{t(k)}</dt><dd>{v}</dd></div>))}
         </dl>
       </section>
+      <Doors {...params} />
       <section className="panel">
         <h2>{t("duty")}</h2>
         <Chart height={170} floor={0} label={t("compressor")} unit="%" data={points.map((p) => ({ ts: p.ts, value: p.duty }))} />

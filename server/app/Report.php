@@ -238,6 +238,15 @@ final class Report
             ];
         }
 
+        $doors = [self::header(['تاریخ شمسی', 'باز شدن', 'بسته شدن (تقریبی)', 'مدت (دقیقه)', 'دمای قبل °C', 'بیشینه دما °C', 'تشخیص'])];
+        $opened = 0;
+        foreach (Analysis::doorsBetween($db, $s, $from, $to) as $e) {
+            if ($e['kind'] === 'door') $opened++;
+            $doors[] = [[self::date($e['start']), 'text'], [date('H:i', $e['start']), 'text'], [date('H:i', $e['end']), 'text'],
+                [intdiv($e['end'] - $e['start'], 60), 'int'], [round($e['from'], 2), 'num'], [round($e['peak'], 2), 'num'],
+                [$e['kind'] === 'door' ? 'باز شدن در' : 'دیفراست (تکرار روزانه)', 'text']];
+        }
+
         $st = Analysis::stats($series, $from, $to, $s);
         $line = fn (string $name, mixed $value, string $style = 'text') => [[$name, 'label'], [$value, $style]];
         $summary = [
@@ -261,6 +270,7 @@ final class Report
             $line('دفعات خروج از محدوده', count($periods['out']), 'int'),
             $line('طولانی‌ترین خروج (دقیقه)', intdiv(max([0, ...array_map(fn ($p) => $p['to'] - $p['from'], $periods['out'])]), 60), 'int'),
             $line('مدت بدون داده (دقیقه)', self::minutes($periods['silent']), 'int'),
+            $line('دفعات باز شدن در (تخمین از دما)', $opened, 'int'),
             $line('تعداد هشدار', count($found), 'int'),
             $line('هشدار باز', $open, 'int'),
             [],
@@ -273,6 +283,7 @@ final class Report
             'روزانه' => ['rows' => $daily, 'header' => 1, 'filter' => true, 'widths' => [14, 11, 13, 11, 10, 10, 22, 24, 17, 13, 12]],
             'ساعتی' => ['rows' => $hourly, 'header' => 1, 'filter' => true, 'widths' => [19, 11, 13, 11, 10, 10, 22, 24, 17, 13, 12]],
             'خروج از محدوده' => ['rows' => $out, 'header' => 1, 'filter' => true, 'widths' => [16, 18, 18, 13, 15]],
+            'باز شدن در' => ['rows' => $doors, 'header' => 1, 'filter' => true, 'widths' => [14, 12, 20, 13, 14, 15, 24]],
             'قطعی داده' => ['rows' => $silent, 'header' => 1, 'filter' => true, 'widths' => [18, 18, 13]],
             'هشدارها' => ['rows' => $events, 'header' => 1, 'filter' => true, 'widths' => [28, 10, 18, 18, 13, 13, 13, 14, 18, 40]],
             'قرائت‌ها' => ['rows' => $readings, 'header' => 1, 'filter' => true, 'widths' => [14, 11, 22, 10, 15, 10, 18]],

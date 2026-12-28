@@ -121,6 +121,7 @@
     if (route === "password") return ok({ allowed: false });
     if (route === "backfill") return ok({ added: 0, skipped: 0, next: null });
     if (route === "push") return fail(400, "endpoint");
+    if (route === "doors") return ok({ events: [] });
     if (route === "inventory") return ok({ ids: [] });
     if (route === "users") {
       if (method === "GET") return ok({ users: state.users.map((u) => ({ id: u.id, username: u.username, role: u.role, devices: u.role === "admin" ? all : u.devices.filter((d) => all.includes(d)) })) });
