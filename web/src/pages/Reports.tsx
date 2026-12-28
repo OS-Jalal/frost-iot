@@ -44,7 +44,7 @@ export default function Reports() {
           <label key={end} className="dayPick">
             <span>{t(end === "from" ? "excelFrom" : "excelTo")}</span>
             <select value={shown[end]} onChange={(e) => set({ ...shown, [end]: Number(e.target.value) }, end)}>
-              {Array.from({ length: 93 }, (_, back) => <option key={back} value={back}>{dayName(today - back * 86400 + 43200)}</option>)}
+              {Array.from({ length: 366 }, (_, back) => <option key={back} value={back}>{dayName(today - back * 86400 + 43200)}</option>)}
             </select>
           </label>
         ))}

@@ -119,6 +119,7 @@
 
     if (route === "me") return ok({ user: me });
     if (route === "password") return ok({ allowed: false });
+    if (route === "backfill") return ok({ added: 0, skipped: 0, next: null });
     if (route === "push") return fail(400, "endpoint");
     if (route === "inventory") return ok({ ids: [] });
     if (route === "users") {

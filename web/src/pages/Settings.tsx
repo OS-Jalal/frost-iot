@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { request, useApi, ApiError, type DeviceInfo, type Settings as Values, type User } from "../api";
+import { request, useApi, selectedDevice, ApiError, type DeviceInfo, type Settings as Values, type User } from "../api";
 import { DeviceList } from "../DeviceList";
+import { HistoryImport } from "../HistoryImport";
 import { Notifications } from "../Notifications";
 import { PasswordForm } from "../PasswordForm";
 import { useText } from "../text";
@@ -125,6 +126,7 @@ function AdminSettings({ user, devices, devicesChanged }: { user: User; devices:
         <SettingsForm title={t("general")} fields={GENERAL} values={values} admin={admin} done={() => { settings.reload(); devicesChanged(); }} />
         <SettingsForm title={t("behaviour")} fields={BEHAVIOUR} values={values} admin={admin} done={settings.reload} />
         <SettingsForm title={t("sensor")} fields={SENSOR} values={values} admin={admin} done={settings.reload} />
+        <HistoryImport key={selectedDevice()} device={selectedDevice() || devices[0]?.id || ""} />
         </>}
         {tab==="notifications"&&<Notifications />}
         {tab==="devices"&&admin && <DeviceList devices={devices} changed={devicesChanged} />}

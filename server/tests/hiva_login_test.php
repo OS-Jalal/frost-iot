@@ -247,3 +247,12 @@ test('exports are limited to what a shared host can build', function () {
     unset($main);
     hiva_cleanup($dir);
 });
+
+test('a lock at hiva is told apart from an outage', function () {
+    [$dir, $config, $main] = hiva_setup();
+    $api = new Api($main, $config, 'ip', T0, null, fn () => throw new RuntimeException('Hiva HTTP 429'));
+    $result = login($api, 'customer-a', 'fake-pass-a');
+    same([429, 'hiva_locked'], [$result['status'], $result['body']['error']]);
+    unset($main, $api);
+    hiva_cleanup($dir);
+});

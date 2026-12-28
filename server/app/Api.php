@@ -15,7 +15,7 @@ final class Api
         'GET users' => 'admin', 'POST users' => 'admin', 'DELETE users' => 'admin',
         'GET password' => 'viewer', 'POST password' => 'viewer',
         'GET push' => 'viewer', 'POST push' => 'viewer', 'DELETE push' => 'viewer',
-        'GET devices' => 'viewer', 'GET alerts' => 'viewer', 'POST devices' => 'admin', 'DELETE devices' => 'admin',
+        'POST backfill' => 'admin', 'GET devices' => 'viewer', 'GET alerts' => 'viewer', 'POST devices' => 'admin', 'DELETE devices' => 'admin',
     ];
 
     private Db $main;
@@ -64,6 +64,7 @@ final class Api
                 'GET samples' => $this->samples($query),
                 'GET events' => $this->events($query),
                 'POST ack' => $this->ack($body, $user),
+                'POST backfill' => $this->backfill((string) $query['device'], $body),
                 'GET export' => $this->export($query),
                 'GET overview' => $this->overview($user, $query),
                 'GET settings' => self::ok(['settings' => Settings::all($this->db)]),
@@ -132,7 +133,9 @@ final class Api
         } else {
             try {
                 $user = HivaAccounts::login($this->db, $this->config, $this->hiva, $typed, $password, $this->now);
-            } catch (\Throwable) {
+            } catch (\Throwable $e) {
+                // Hiva blocks a user for 15 minutes after five wrong passwords, wherever they were typed.
+                if ($e->getMessage() === 'Hiva HTTP 429') return self::error(429, 'hiva_locked');
                 return self::error(502, 'hiva_unreachable');
             }
         }
@@ -141,6 +144,47 @@ final class Api
             return self::error(401, 'bad_login');
         }
         return self::ok(['user' => $user]);
+    }
+
+    /** Days asked from Hiva in one request: about 7000 readings, under its limit of 10000 rows. */
+    private const BACKFILL_DAYS = 10;
+
+    /**
+     * Imports one window of the Hiva history, newest first. The caller repeats with "next" as its
+     * new end, so that no single request runs into the time limit of a shared host.
+     */
+    private function backfill(string $id, array $body): array
+    {
+        $zone = new \DateTimeZone('Asia/Tehran');
+        $day = function (string $key) use ($body, $zone): \DateTimeImmutable {
+            $raw = self::text($body, $key);
+            $date = \DateTimeImmutable::createFromFormat('!Y-m-d', $raw, $zone);
+            if (!$date || $date->format('Y-m-d') !== $raw) throw new \InvalidArgumentException('range');
+            return $date;
+        };
+        $from = $day('from');
+        $to = $day('to');
+        if ($from > $to || $to->getTimestamp() > $this->now || $this->now - $from->getTimestamp() > 367 * self::DAY) {
+            throw new \InvalidArgumentException('range');
+        }
+        $days = self::BACKFILL_DAYS;
+        $skipped = 0;
+        while (true) {
+            $start = max($from, $to->modify('-' . ($days - 1) . ' days'));
+            try {
+                $rows = Ingest::archiveRange($this->fetch, $id, $start->format('Y-m-d'), $to->format('Y-m-d'), $this->now);
+                break;
+            } catch (\RuntimeException $e) {
+                // 404: nothing was recorded in this window.
+                if ($e->getMessage() === 'Hiva HTTP 404') { $rows = []; break; }
+                if ($e->getMessage() !== 'Hiva too many records') return self::error(502, 'hiva_unreachable');
+                // Even one day can be more than Hiva will send; leave it out rather than stop there.
+                if ($start == $to) { $rows = []; $skipped = 1; break; }
+                $days = intdiv($days, 2) ?: 1;
+            }
+        }
+        $this->db->addSamples($rows);
+        return self::ok(['added' => count($rows), 'skipped' => $skipped, 'next' => $start > $from ? $start->modify('-1 day')->format('Y-m-d') : null]);
     }
 
     /** @return array{0:int,1:int} */
