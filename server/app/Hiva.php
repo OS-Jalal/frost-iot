@@ -64,7 +64,7 @@ final class Hiva
         curl_setopt_array($h, [
             CURLOPT_POST => true, CURLOPT_POSTFIELDS => json_encode($params, JSON_THROW_ON_ERROR),
             CURLOPT_HTTPHEADER => ['Authorization: Bearer '.$jwt,'Content-Type: application/json'],
-            CURLOPT_RETURNTRANSFER => true, CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_TIMEOUT => 9,
+            CURLOPT_RETURNTRANSFER => true, CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_TIMEOUT => isset($params['from']) ? 30 : 9,
             CURLOPT_FOLLOWLOCATION => false, CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
         ]);
         \use_system_ca($h);
@@ -75,8 +75,15 @@ final class Hiva
     {
         $status = curl_getinfo($h, CURLINFO_RESPONSE_CODE);
         // Never put the request or the answer in an error: user-check carries a password both ways.
-        if (!is_string($body) || $status !== 200) throw new \RuntimeException("Hiva HTTP $status");
+        if (!is_string($body) || $status !== 200) throw new \RuntimeException(self::failure($status, $body));
         return json_decode($body, true, 32, JSON_THROW_ON_ERROR);
+    }
+
+    /** The message of a failed request; it never repeats what Hiva answered. */
+    public static function failure(int $status, mixed $body): string
+    {
+        return $status === 400 && is_string($body) && str_contains($body, 'Too many records')
+            ? 'Hiva too many records' : "Hiva HTTP $status";
     }
 
     /** The devices of one Hiva user, keyed by device number. */
@@ -144,7 +151,15 @@ final class Hiva
         foreach ($inputs as $key) {
             if (!preg_match('/^(time_date|input[A-P])$/D', $key)) throw new \InvalidArgumentException('input');
         }
-        return ['array-data', ['id' => $id, 'in' => $inputs, 'row' => max(1, min(1000, (int) ($q['row'] ?? 1)))]];
+        if (!isset($q['from'])) {
+            return ['array-data', ['id' => $id, 'in' => $inputs, 'row' => max(1, min(1000, (int) ($q['row'] ?? 1)))]];
+        }
+        $range = [];
+        foreach (['from', 'to'] as $key) {
+            $range[$key] = (string) ($q[$key] ?? '');
+            if (!preg_match('/^\d{4}-\d\d-\d\d$/D', $range[$key])) throw new \InvalidArgumentException('range');
+        }
+        return ['array-data', ['id' => $id, 'in' => $inputs] + $range];
     }
 
     private static function shape(string $path, array $data): array

@@ -32,6 +32,7 @@ export function forgetDevicePrefs(account: number, device: string) {
 let device = "";
 /** All data requests are for this device; empty means the primary one. */
 export const selectDevice = (id: string) => { device = id; };
+export const selectedDevice = () => device;
 export const deviceQuery = () => (device ? "&device=" + encodeURIComponent(device) : "");
 
 export class ApiError extends Error {

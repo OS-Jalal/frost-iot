@@ -53,14 +53,33 @@ final class Ingest
 
     public static function archivePath(string $device, int $rows): string
     {
-        // One request carries the times and every channel.
-        $inputs = array_map(fn ($k) => 'input' . strtoupper($k), Sensor::CHANNELS);
-        return "array-data?id=$device&row=$rows&in=time_date," . implode(',', $inputs);
+        return "array-data?id=$device&row=$rows&in=" . self::inputs();
+    }
+
+    /** One request carries the times and every channel. */
+    private static function inputs(): string
+    {
+        return 'time_date,' . implode(',', array_map(fn ($k) => 'input' . strtoupper($k), Sensor::CHANNELS));
     }
 
     public static function archive(callable $fetch, string $device, int $rows, int $now): array
     {
-        $data = $fetch(self::archivePath($device, $rows));
+        return self::rows($fetch(self::archivePath($device, $rows)), $now);
+    }
+
+    /** Every reading between two Tehran dates (Y-m-d), both included. */
+    public static function archiveRange(callable $fetch, string $device, string $from, string $to, int $now): array
+    {
+        // Some days hold a reading every few seconds; one a minute is plenty and keeps reports small.
+        $minutes = [];
+        foreach (self::rows($fetch("array-data?id=$device&from=$from&to=$to&in=" . self::inputs()), $now) as $row) {
+            $minutes[intdiv($row['ts'], 60)] ??= $row;
+        }
+        return array_values($minutes);
+    }
+
+    private static function rows(array $data, int $now): array
+    {
         $times = $data['time_date'] ?? null;
         if (!is_array($times)) throw new \RuntimeException('bad column time_date');
         $columns = [];
