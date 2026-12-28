@@ -10,7 +10,7 @@ final class Api
         // "METHOD route" => minimum role (null = public)
         'POST setup' => null, 'POST login' => null,
         'GET glass'=>'viewer', 'GET inventory'=>'admin', 'GET me' => 'viewer', 'GET live' => 'viewer', 'GET history' => 'viewer', 'GET stats' => 'viewer',
-        'GET report' => 'viewer', 'GET hourly' => 'viewer', 'GET samples' => 'viewer', 'GET events' => 'viewer', 'POST ack' => 'viewer', 'GET export' => 'viewer', 'GET overview' => 'viewer',
+        'GET report' => 'viewer', 'GET hourly' => 'viewer', 'GET samples' => 'viewer', 'GET doors' => 'viewer', 'GET events' => 'viewer', 'POST ack' => 'viewer', 'GET export' => 'viewer', 'GET overview' => 'viewer',
         'GET settings' => 'viewer', 'PUT settings' => 'admin', 'GET health' => 'admin', 'PUT users' => 'admin',
         'GET users' => 'admin', 'POST users' => 'admin', 'DELETE users' => 'admin',
         'GET password' => 'viewer', 'POST password' => 'viewer',
@@ -62,6 +62,7 @@ final class Api
                 'GET report' => $this->report($query),
                 'GET hourly' => $this->hourly($query),
                 'GET samples' => $this->samples($query),
+                'GET doors' => $this->doors($query),
                 'GET events' => $this->events($query),
                 'POST ack' => $this->ack($body, $user),
                 'POST backfill' => $this->backfill((string) $query['device'], $body),
@@ -424,6 +425,14 @@ final class Api
         if ($to - $from > 2 * self::DAY) throw new \InvalidArgumentException('range');
         $rows = array_filter($this->series($from, $to, Settings::all($this->db)), fn ($p) => $p['ts'] >= $from && $p['ts'] <= $to);
         return self::ok(['samples' => array_values($rows)]);
+    }
+
+    private function doors(array $query): array
+    {
+        [$from, $to] = $this->range($query);
+        if ($to - $from > 32 * self::DAY) throw new \InvalidArgumentException('range');
+        $events = Analysis::doorsBetween($this->db, Settings::all($this->db), $from, $to);
+        return self::ok(['events' => array_map(fn ($e) => $e + ['minutes' => intdiv($e['end'] - $e['start'], 60)], $events)]);
     }
 
     private function health(): array

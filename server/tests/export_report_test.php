@@ -36,11 +36,11 @@ test('excel report is persian, right to left, with alerts and a chart', function
     foreach (['خلاصه', 'روزانه', 'ساعتی', 'خروج از محدوده', 'قطعی داده', 'هشدارها', 'قرائت‌ها', 'نمودار'] as $sheet)
         same(true, str_contains($parts['xl/workbook.xml'], "name=\"$sheet\""), $sheet);
     same(true, str_contains($parts['xl/worksheets/sheet1.xml'], 'rightToLeft="1"'));
-    same(true, str_contains($parts['xl/worksheets/sheet6.xml'], 'دمای بالا'));
+    same(true, str_contains($parts['xl/worksheets/sheet7.xml'], 'دمای بالا'));
     // User text stays text: no formula element, no markup, no control character.
-    same(true, str_contains($parts['xl/worksheets/sheet6.xml'], '=2+2 &lt;b&gt;</t>'));
+    same(true, str_contains($parts['xl/worksheets/sheet7.xml'], '=2+2 &lt;b&gt;</t>'));
     same(false, str_contains(implode('', $parts), '<f>'));
-    same(182, substr_count($parts['xl/worksheets/sheet7.xml'], '<row '));
+    same(182, substr_count($parts['xl/worksheets/sheet8.xml'], '<row '));
     same(true, str_contains($parts['xl/charts/chart1.xml'], 'lineChart'));
 });
 
