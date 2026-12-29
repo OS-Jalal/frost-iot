@@ -422,5 +422,20 @@
   "نمای کلی": "Overview",
   "پایش": "Monitoring",
   "مدیریت": "Management",
-  "جزئیات تحلیل": "Detailed analysis"
+  "جزئیات تحلیل": "Detailed analysis",
+  "باز شدن در": "Door openings",
+  "روز": "days",
+  "در حال دریافت داده…": "Loading data\u2026",
+  "دفعات باز شدن": "Openings",
+  "مجموع زمان باز بودن": "Total time open",
+  "آخرین باز شدن": "Last opening",
+  "دیفراست": "Defrost",
+  "در این بازه جهشی که نشانهٔ باز شدن در باشد دیده نشد": "No rise that looks like an opening in this period",
+  "باز شدن": "Opened",
+  "تشخیص": "Detected as",
+  "مدت": "Length",
+  "بیشینه دما": "Peak",
+  "بسته شدن": "Closed",
+  "در باز شده": "Door opened",
+  "یخچال حسگر در ندارد؛ این‌ها از جهش دما تخمین زده می‌شوند و زمان‌ها تقریبی‌اند": "The fridge has no door sensor; these are estimated from temperature rises, so the times are approximate"
 }
