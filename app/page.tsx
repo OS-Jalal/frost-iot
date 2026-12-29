@@ -65,11 +65,12 @@ import {
   CycleSummary,
 } from "./monitor";
 import { Analysis } from "./analysis";
+import { Doors } from "./doors";
 import * as latin from "./latin";
 const sections:Record<number,string[]> = {
 1:["مصرف برق","ساعتی"],2:["مدل سه‌بعدی","کمپرسور","مصرف برق"],
 4:["دما","کمپرسور","مصرف برق","ساعتی","رویدادها","خوانش‌ها"],
-5:["عمومی","کالیبراسیون"],7:["نمودار دما","پایش روزانه","مصرف برق"],
+5:["عمومی","کالیبراسیون"],7:["نمودار دما","پایش روزانه","مصرف برق","باز شدن در"],
 8:["حسگرها","وضعیت اتصال"]
 };
 const nav = [
@@ -735,6 +736,7 @@ export default function Page() {
 
                 />
               )}
+              {page===7 && part===3 && <Doors end={end} />}
               {page===2 && part===2 && electricity(24)}
               {page===7 && part===2 && <><Period range={range} set={setRange} english/>{electricity(range)}</>}
               {page === 8 && part===1 && <Tracker data={data} end={end} reason={reason} />}
