@@ -94,3 +94,13 @@ test('the last admin cannot be deleted', function () {
     same(409, call(api($db), 'DELETE', 'users', ['id' => '1'], [], ADMIN)['status']);
     same(200, call(api($db), 'DELETE', 'users', ['id' => '2'], [], ADMIN)['status']);
 });
+test('history marks buckets where the sensor sent an error value', function () {
+    $db = seeded();
+    $base = intdiv(T0, 600) * 600 - 3600;
+    foreach ([[0, 400], [600, -9900]] as [$off, $raw]) {
+        $db->addSamples([['ts' => $base + $off, 'a' => null, 'b' => null, 'c' => $raw, 'd' => null, 'e' => null]]);
+    }
+    $p = call(api($db), 'GET', 'history', ['from' => (string) $base, 'to' => (string) ($base + 1799), 'bucket' => '600'], [], VIEWER)['body']['points'];
+    same([false, true, false], array_column($p, 'fault'));
+    same(null, $p[1]['avg']);
+});

@@ -946,3 +946,10 @@ background:linear-gradient(125deg,#61dce52b,#498cff30),var(--frost);border-color
   .doorPanel .scroll th,.doorPanel .scroll td{padding:0 4px}
   .doorPanel .badge{font-size:.7rem;padding-inline:7px}
 }
+
+/* Key of the dashed stretches: white = nothing arrived, red = sensor error value. */
+.breakKey { font-style: normal; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; font-size: 0.8rem; color: var(--muted); }
+.breakKey i { width: 20px; border-top: 2px dashed var(--ink); }
+.breakKey i.fault { border-top-color: #ff5d5d; margin-inline-start: 8px; }
+.traceLegend { flex-wrap: wrap; }
+.graph .legend { flex-wrap: wrap; row-gap: 6px; }

@@ -70,6 +70,7 @@ export function waveform(f: Fit, seconds: number) {
   return f.c + f.A * (u < r ? (2 * u) / r - 1 : 1 - (2 * (u - r)) / (1 - r));
 }
 import type { Device, Feed } from "./data";
+import { faultCodes } from "./gaps";
 import type { Packet, Channel, Raw } from "./hiva";
 export const freshness = 300000,
   continuity = 180000;
@@ -213,7 +214,7 @@ export function analyze(rows: Point[], dev: Device, guard: Guard): Guard {
 }
 function degree(r: Raw, k: Probe, cfg: Setup) {
   const raw = r.inputs[k];
-  if (raw == null || raw === -153 || !Number.isFinite(raw)) return;
+  if (raw == null || faultCodes.includes(raw) || !Number.isFinite(raw)) return;
   const t = raw / (k === cfg.probe ? cfg.divisor : 100);
   if (t >= -55 && t < 85) return t;
 }
@@ -241,6 +242,7 @@ export function normalize(
   const issues = badClock ? ["clock"] : age > freshness ? ["device"] : [];
   const samples: Point[] = [];
   const power: PowerRow[] = [];
+  const faults: number[] = [];
   let previous: Raw | undefined;
   let lastDrop = 0;
   for (const raw of rows) {
@@ -259,7 +261,11 @@ export function normalize(
     if (cfg.mode === "meter") power.push({ ts, kw });
     const before = previous;
     previous = raw;
-    if (t == null) continue;
+    if (t == null) {
+      // A value that is there but unusable is a sensor error; a missing one is silence.
+      if (Number.isFinite(raw.inputs[cfg.probe])) faults.push(ts);
+      continue;
+    }
     const prev = samples.at(-1),
       hum = raw.inputs.E;
     const p: Point = {
@@ -344,6 +350,7 @@ export function normalize(
   };
   return {
     samples,
+    faults,
     power,
     guard,
     estimated: true,

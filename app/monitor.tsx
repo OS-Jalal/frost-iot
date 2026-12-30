@@ -30,6 +30,8 @@ import {
   num,
   fa,
 } from "./data";
+import { breaks } from "./gaps";
+import { Dashes, BreakKey } from "./dashes";
 import * as latin from "./latin";
 import { deviceId } from "./fridge";
 export const sec = (ts?: number) =>
@@ -235,11 +237,13 @@ export function DayPanel({
   end,
   dev,
   p,
+  faults,
 }: {
   day: Point[];
   end: number;
   dev: Device;
   p?: Point;
+  faults?: number[];
 }) {
   const { fa, num, clock } = latin;
   const [pick, select] = useState(23),
@@ -483,10 +487,19 @@ export function DayPanel({
                 </g>
               );
             })}
+            {faults && (
+              <Dashes
+                list={breaks(day, faults, end - 24 * hour, end, gap)}
+                x={(ts) => ((ts - (end - 24 * hour)) / hour) * 40}
+                y={y}
+                mid={50}
+              />
+            )}
           </svg>
         </div>
       </div>
       <div className="footnote">
+        <BreakKey />
         <span>خط میانگین ساعتی · ستون کمینه تا بیشینه · خط‌چین حد مجاز</span>
         <span>بزرگ‌نمایی {num(zoom)}×</span>
       </div>

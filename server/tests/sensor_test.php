@@ -36,3 +36,7 @@ test('invalid raw temperatures are faults', function () {
     same(null, Sensor::celsius(8500.0, 100));
     same(null, Sensor::celsius(null, 100));
 });
+test('error values of the probe are never temperatures', function () {
+    foreach ([-153.0, -99.0, 99.0, -9900.0, 9900.0, -15300.0] as $raw) same(null, Sensor::celsius($raw, 100.0));
+    near(1.0, Sensor::celsius(100.0, 100.0));
+});

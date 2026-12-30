@@ -20,6 +20,8 @@ import {
   stats,
   status,
 } from "./data";
+import { breaks, joined } from "./gaps";
+import { BreakKey, faultColor } from "./dashes";
 import { analyze, waveform } from "./fridge";
 import { fa, num, clock, stamp, sec, text } from "./latin";
 
@@ -212,12 +214,27 @@ export function Analysis({
       ctx.stroke();
       ctx.setLineDash([]);
     }
+    if (visible[0] && data) {
+      ctx.setLineDash([6, 5]);
+      for (const v of breaks(rows, data.faults ?? [], from, to, gap)) {
+        const middle = (h - 42 + 28) / 2;
+        line(
+          x(v.from),
+          v.a == null ? middle : y(v.a),
+          x(v.to),
+          v.b == null ? middle : y(v.b),
+          v.fault ? faultColor : col("ink"),
+          2.25,
+        );
+      }
+      ctx.setLineDash([]);
+    }
     if (visible[0])
       rows.forEach((v, i) => {
         const b = rows[i + 1];
-        if (b && b.ts - v.ts <= gap)
+        if (b && joined(v.ts, b.ts, data?.faults ?? [], gap))
           line(x(v.ts), y(v.t), x(b.ts), y(b.t), colors[0], 2.25);
-        if (!b || b.ts - v.ts > gap || rows.length < 70) {
+        if (!b || !joined(v.ts, b.ts, data?.faults ?? [], gap) || rows.length < 70) {
           ctx.fillStyle = colors[0];
           ctx.beginPath();
           ctx.arc(x(v.ts), y(v.t), 3, 0, Math.PI * 2);
@@ -448,7 +465,7 @@ export function Analysis({
                 </b>
               ) : (
                 <span>
-                  {fa(rows.length)} خوانش · خط‌چین، مدل ریاضی است. وقفه‌های ثبت
+                  <BreakKey /> {fa(rows.length)} خوانش · خط‌چین، مدل ریاضی است. وقفه‌های ثبت
                   در خط واقعی خالی می‌مانند.
                 </span>
               )}

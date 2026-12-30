@@ -437,5 +437,6 @@
   "بیشینه دما": "Peak",
   "بسته شدن": "Closed",
   "در باز شده": "Door opened",
-  "یخچال حسگر در ندارد؛ این‌ها از جهش دما تخمین زده می‌شوند و زمان‌ها تقریبی‌اند": "The fridge has no door sensor; these are estimated from temperature rises, so the times are approximate"
+  "یخچال حسگر در ندارد؛ این‌ها از جهش دما تخمین زده می‌شوند و زمان‌ها تقریبی‌اند": "The fridge has no door sensor; these are estimated from temperature rises, so the times are approximate",
+  "قطع ارتباط": "Disconnected"
 }

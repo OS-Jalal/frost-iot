@@ -19,6 +19,8 @@ export type Device = {
 };
 export type Feed = {
   samples: Point[];
+  /** Times at which the cabin probe sent an error value. */
+  faults?: number[];
   error?: boolean;
   estimated?: boolean;
   guard?: Guard;
