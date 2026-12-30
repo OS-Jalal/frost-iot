@@ -62,7 +62,8 @@ final class Sensor
 
     public static function celsius(?float $raw, float $divisor): ?float
     {
-        if ($raw === null || $raw === -153.0) return null; // -153 is the device fault code
+        // Error codes of the device (-153) and of the probe (-99, 99); larger ones fail the range check.
+        if ($raw === null || in_array($raw, [-153.0, -99.0, 99.0], true)) return null;
         $t = $raw / $divisor;
         return $t >= -55 && $t < 85 ? $t : null;
     }

@@ -22,6 +22,8 @@ import {
   gap,
   stats,
 } from "./data";
+import { breaks, joined } from "./gaps";
+import { Dashes, BreakKey } from "./dashes";
 function path(pts: number[][]) {
   return pts
     .map(([x, y], i) => {
@@ -102,8 +104,10 @@ type Props = {
   end: number;
   range: number;
   set: (n: number) => void;
+  /** Undefined until the first data arrives. */
+  faults?: number[];
 };
-export function Chart({ points, dev, end, range, set }: Props) {
+export function Chart({ points, dev, end, range, set, faults }: Props) {
   const [hover, mark] = useState<number | null>(null);
   const [limit, showLimit] = useState(true);
   const id = useId().replace(/:/g, ""),
@@ -122,7 +126,8 @@ export function Chart({ points, dev, end, range, set }: Props) {
   const groups: Point[][] = [];
   for (const p of points) {
     const group = groups.at(-1);
-    if (!group || p.ts - group.at(-1)!.ts > gap) groups.push([p]);
+    if (!group || !joined(group.at(-1)!.ts, p.ts, faults ?? [], gap))
+      groups.push([p]);
     else group.push(p);
   }
   const nearest =
@@ -143,7 +148,7 @@ export function Chart({ points, dev, end, range, set }: Props) {
         </h2>
         <Period range={range} set={set} />
       </div>
-      {points.length ? (
+      {faults || points.length ? (
         <>
           <div className="legend">
             <span>
@@ -155,6 +160,7 @@ export function Chart({ points, dev, end, range, set }: Props) {
               حد هشدار ({dev.low != null ? num(dev.low, 1) + " تا " : ""}
               {num(dev.high, 1)}°)
             </button>
+            <BreakKey />
           </div>
           <div
             className="plot"
@@ -198,6 +204,12 @@ export function Chart({ points, dev, end, range, set }: Props) {
                   <stop offset="1" stopColor="#297bff" stopOpacity=".015" />
                 </linearGradient>
               </defs>
+              <Dashes
+                list={breaks(points, faults ?? [], start, end, gap)}
+                x={(ts) => 8 * x(ts)}
+                y={(t) => 2 * y(t)}
+                mid={100}
+              />
               {groups.map((g) => {
                 const line = path(g.map((p) => [8 * x(p.ts), 2 * y(p.t)]));
                 return (

@@ -16,7 +16,7 @@ export type Live = {
   current: Reading | null; last: Reading | null; today: Stats; open: AlertEvent[];
   device: { name: string; place: string; low: number; high: number };
 };
-export type Point = { ts: number; avg: number | null; min: number | null; max: number | null; rh: number | null; duty: number | null };
+export type Point = { ts: number; avg: number | null; min: number | null; max: number | null; rh: number | null; duty: number | null; fault?: boolean };
 export type History = { from: number; to: number; bucket: number; points: Point[] };
 export type Report = { days: (Stats & { date: number; events: number })[]; total: Stats };
 export type Settings = Record<string, string | number | boolean>;

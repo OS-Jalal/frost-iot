@@ -284,6 +284,11 @@ final class Api
             if ($p['ts'] < $from || $p['ts'] > $to) continue;
             $bins[intdiv($p['ts'] - $from, $bucket)][] = $p;
         }
+        $faults = [];
+        foreach ($this->db->samples($from, $to) as $row) {
+            $raw = $row[$s['channel']] ?? null;
+            if ($raw !== null && Sensor::celsius((float) $raw, (float) $s['divisor']) === null) $faults[intdiv((int) $row['ts'] - $from, $bucket)] = true;
+        }
         $points = [];
         for ($i = 0; $from + $i * $bucket <= $to; $i++) {
             $bin = $bins[$i] ?? [];
@@ -292,6 +297,7 @@ final class Api
             $on = array_values(array_filter(array_column($bin, 'on'), fn ($v) => $v !== null));
             $points[] = [
                 'ts' => $from + $i * $bucket,
+                'fault' => isset($faults[$i]),
                 'avg' => $t ? array_sum($t) / count($t) : null,
                 'min' => $t ? min($t) : null, 'max' => $t ? max($t) : null,
                 'rh' => $rh ? array_sum($rh) / count($rh) : null,

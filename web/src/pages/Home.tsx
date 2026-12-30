@@ -73,7 +73,7 @@ export default function Home({ openEvents }: { openEvents: () => void }) {
       <section className="panel">
         <h2>{t("temperature")}{sep}{t("h24")}</h2>
         <Chart label={t("temperature")} unit="°C" limits={[device.low, device.high]}
-          data={(history.data?.points ?? []).map((p) => ({ ts: p.ts, value: p.avg, min: p.min, max: p.max }))} />
+          data={(history.data?.points ?? []).map((p) => ({ ts: p.ts, value: p.avg, min: p.min, max: p.max, fault: p.fault }))} />
       </section>
 
       <section className="panel">

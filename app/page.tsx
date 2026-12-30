@@ -699,12 +699,12 @@ export default function Page() {
                     )}
                   </div>
                   <div className="mainGrid">
-                    <Chart {...{ points, dev, end, range, set: setRange }} />
+                    <Chart faults={data?.faults} {...{ points, dev, end, range, set: setRange }} />
                     <Twin p={p} open={() => navigate(2)} />
                   </div>
                 </>
               )}
-              {page === 7 && part===1 && <DayPanel {...{ day, end, dev, p }} />}
+              {page === 7 && part===1 && <DayPanel faults={data?.faults} {...{ day, end, dev, p }} />}
               
               {page === 1 && (
                 <>
@@ -716,7 +716,7 @@ export default function Page() {
               {page === 2 && part===0 && (
                 <TwinDetail
                   key={dev.id}
-                  {...{ dev, p, day, end, last, guard: data?.guard }}
+                  {...{ dev, p, day, end, last, guard: data?.guard, faults: data?.faults }}
                 />
               )}
               {page === 2 && part===1 && (
@@ -805,7 +805,7 @@ export default function Page() {
                       تنظیم‌شده {num(dev.low)} تا {num(dev.high)} درجه
                     </p>
                   </div>
-                  {part!==0 && <div className="reportPeriod"><Period range={range} set={setRange}/></div>}<div className={part===0?"paper":"paper paperHidden"}><Chart {...{ points, dev, end, range, set: setRange }} />
+                  {part!==0 && <div className="reportPeriod"><Period range={range} set={setRange}/></div>}<div className={part===0?"paper":"paper paperHidden"}><Chart faults={data?.faults} {...{ points, dev, end, range, set: setRange }} />
                   </div><div className={part===1?"paper":"paper paperHidden"}><CycleSummary
                     {...{ points, end, range }}
                     estimated={!!data?.estimated}

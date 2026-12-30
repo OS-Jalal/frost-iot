@@ -37,6 +37,8 @@ import {
   clock,
   stamp,
 } from "./data";
+import { breaks, joined } from "./gaps";
+import { Dashes, BreakKey } from "./dashes";
 import type { createScene, MachineState } from "./scene";
 
 const duration = (ms: number) => {
@@ -512,8 +514,9 @@ type Props = {
   dev: Device;
   day: Point[];
   end: number;
+  faults?: number[];
 };
-export function TwinDetail({ dev, p, day, end, last: lastRow, guard }: Props) {
+export function TwinDetail({ dev, p, day, end, last: lastRow, guard, faults }: Props) {
   const [chosen, select] = useState<number | null>(null),
     [playing, play] = useState(false),
     [range, period] = useState(24);
@@ -680,12 +683,13 @@ export function TwinDetail({ dev, p, day, end, last: lastRow, guard }: Props) {
               ))}
             </div>
           </div>
-          {samples.length ? (
+          {faults || samples.length ? (
             <>
               <div className="traceLegend">
                 <span>روشن</span>
                 <span>خاموش</span>
                 <span>بدون داده</span>
+                <BreakKey />
                 <small>{fa(samples.length)} ثبت</small>
               </div>
               <div
@@ -725,9 +729,15 @@ export function TwinDetail({ dev, p, day, end, last: lastRow, guard }: Props) {
                         />
                       ),
                   )}
+                  <Dashes
+                    list={breaks(samples, faults ?? [], start, end, gap)}
+                    x={(ts) => x(ts) * 10}
+                    y={(t) => y(t) * 2}
+                    mid={100}
+                  />
                   {samples.map((v, i) => {
                     const next = samples[i + 1];
-                    if (!next || next.ts - v.ts > gap)
+                    if (!next || !joined(v.ts, next.ts, faults ?? [], gap))
                       return (
                         <ellipse
                           key={v.ts}

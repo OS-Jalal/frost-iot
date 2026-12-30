@@ -28,7 +28,7 @@ export default function Charts() {
       <section className="panel">
         <h2>{t("temperature")}</h2>
         <Chart height={300} label={t("temperature")} unit="°C" limits={device ? [device.low, device.high] : []}
-          data={points.map((p) => ({ ts: p.ts, value: p.avg, min: p.min, max: p.max }))} />
+          data={points.map((p) => ({ ts: p.ts, value: p.avg, min: p.min, max: p.max, fault: p.fault }))} />
         <dl className="facts">
           {stats && ([
             ["min", num(stats.min, 2) + "°"], ["avg", num(stats.avg, 2) + "°"], ["max", num(stats.max, 2) + "°"],
